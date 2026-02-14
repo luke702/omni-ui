@@ -1,3 +1,5 @@
+import { formatDateTime } from './format'
+
 /**
  * 批量执行可视化报告：生成 HTML 并触发下载
  * @param {Object} opts - { title, projectName, items }
@@ -10,11 +12,11 @@ export function buildReportHtml(opts) {
   const failed = items.filter((i) => i.status === 'failed').length
   const other = total - passed - failed
   const now = new Date()
-  const dateStr = now.toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
+  const dateStr = formatDateTime(now)
   const baseUrl = typeof window !== 'undefined' ? window.location.origin + (import.meta.env.BASE_URL || '/').replace(/\/$/, '') : ''
 
   const statusText = (s) => ({ passed: '通过', failed: '失败', running: '运行中', pending: '等待', cancelled: '已取消' }[s] || s || '—')
-  const fmt = (t) => (t ? new Date(t).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' }) : '—')
+  const fmt = (t) => formatDateTime(t)
 
   const rows = items
     .map(

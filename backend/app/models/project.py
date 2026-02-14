@@ -1,4 +1,4 @@
-"""Project model: name, url, login_url, description."""
+"""Project model: name, url, login_url, description, openai_base_url, api_key_encrypted."""
 import uuid
 from datetime import datetime
 from app.extensions import db
@@ -15,6 +15,8 @@ class Project(db.Model):
     url = db.Column(db.String(500), nullable=False)
     login_url = db.Column(db.String(500))
     description = db.Column(db.Text)
+    openai_base_url = db.Column(db.String(500))
+    api_key_encrypted = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     test_cases = db.relationship("TestCase", backref="project", lazy="dynamic", cascade="all, delete-orphan")

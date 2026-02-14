@@ -3,19 +3,19 @@
     <div class="page-head">
       <button type="button" class="back-btn" @click="goBack">← 返回</button>
       <div class="title-row">
-        <h1 class="page-title">脚本录制（扩展）</h1>
+        <h1 class="page-title">脚本录制</h1>
         <span class="muted">真实页面操作会被记录并可复刻执行</span>
       </div>
     </div>
 
     <div class="card content-card">
-      <div v-if="loading" class="muted">正在创建录制会话…</div>
+      <div v-if="loading" class="loading-state muted">正在创建录制会话…</div>
 
       <div v-else>
         <div class="tips">
           <div class="tip-title-row">
-            <span class="tip-title highlight">使用方法（必须安装录制扩展）</span>
-            <button type="button" class="btn-ghost" @click="downloadExt">下载扩展</button>
+            <span class="tip-title">使用方法（需安装录制扩展）</span>
+            <el-button type="primary" link @click="downloadExt">下载扩展</el-button>
           </div>
           <ol>
             <li>安装并启用扩展（Chrome/Edge）。chrome://extensions/ 或 edge://extensions/ 打开扩展管理页。</li>
@@ -29,7 +29,7 @@
         <div class="row">
           <span class="label">会话 ID</span>
           <span class="mono">{{ sessionId }}</span>
-          <button type="button" class="btn-ghost" @click="copy(sessionId)">复制</button>
+          <el-button type="primary" link size="small" @click="copy(sessionId)">复制</el-button>
         </div>
         <div class="row row-url">
           <span class="label">开始录制 URL</span>
@@ -42,10 +42,10 @@
         </div>
 
         <div class="actions">
-          <button type="button" class="btn-primary btn-highlight" @click="openStartUrl">打开并开始录制</button>
-          <button type="button" class="btn-outline" @click="refresh">手动刷新</button>
-          <button type="button" class="btn-danger" @click="stop" :disabled="status !== 'recording'">停止录制</button>
-          <button type="button" class="btn-primary" @click="convert" :disabled="steps.length === 0">生成测试用例</button>
+          <el-button type="primary" size="default" @click="openStartUrl">打开并开始录制</el-button>
+          <el-button @click="refresh">手动刷新</el-button>
+          <el-button type="danger" :disabled="status !== 'recording'" @click="stop">停止录制</el-button>
+          <el-button type="primary" :disabled="steps.length === 0" @click="convert">生成测试用例</el-button>
         </div>
 
         <div class="row">
@@ -191,69 +191,108 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.recording-page { padding: 16px; }
-.page-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.back-btn {
-  padding: 6px 10px; font-size: 13px; color: var(--text-secondary);
-  background: none; border: none; border-radius: 6px; cursor: pointer;
+.page-head {
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.back-btn:hover { color: var(--primary); background: var(--hover-bg); }
-.title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.page-title { margin: 0; font-size: 18px; }
-.content-card { padding: 18px; }
-.row { display: flex; align-items: center; gap: 10px; margin: 10px 0; flex-wrap: wrap; }
+.title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.content-card {
+  padding: 24px;
+}
+.loading-state {
+  padding: 24px;
+  font-size: 14px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
 .row-url { align-items: center; }
-.row-url .url-input { flex: 1; min-width: 200px; }
-.label { min-width: 72px; color: var(--text-secondary); font-size: 12px; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; }
-.url { word-break: break-all; }
-.muted { color: var(--text-secondary); font-size: 12px; }
-.tips { margin: 14px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-secondary, #f8fafc); }
-.tip-title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
-.tip-title { font-weight: 600; font-size: 13px; }
-.tip-title.highlight { color: #dc2626; }
-.warn { margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
-.actions { display: flex; gap: 10px; margin: 14px 0; flex-wrap: wrap; }
-.btn-primary {
-  padding: 8px 16px; font-size: 13px; font-weight: 500; color: #fff;
-  background: var(--primary); border: none; border-radius: 6px; cursor: pointer;
+.row-url .url-input { flex: 1; min-width: 220px; }
+.label {
+  min-width: 88px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
 }
-.btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
-.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-.btn-primary.btn-highlight {
-  padding: 10px 20px; font-size: 14px; font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  color: var(--text-primary);
 }
-.btn-outline {
-  padding: 8px 16px; font-size: 13px; font-weight: 500;
-  color: var(--primary); background: #fff; border: 1.5px solid var(--primary);
-  border-radius: 6px; cursor: pointer;
+.tips {
+  margin: 16px 0 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--page-bg);
 }
-.btn-outline:hover { background: #eff6ff; }
-.btn-danger {
-  padding: 8px 16px; font-size: 13px; font-weight: 500; color: #fff;
-  background: #dc2626; border: none; border-radius: 6px; cursor: pointer;
+.tip-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
 }
-.btn-danger:hover:not(:disabled) { background: #b91c1c; }
-.btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-ghost {
-  padding: 8px 12px; font-size: 13px; color: var(--text-secondary);
-  background: none; border: none; border-radius: 6px; cursor: pointer;
+.tip-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-primary);
 }
-.btn-ghost:hover { color: var(--text-primary); background: var(--hover-bg); }
-.btn-ghost.primary { color: var(--primary); }
-.btn-ghost.danger { color: var(--danger); }
-.badge { padding: 3px 8px; border-radius: 4px; font-size: 12px; background: #f1f5f9; color: #475569; }
-.badge.recording { background: #fef9c3; color: #854d0e; }
-.badge.stopped { background: #f1f5f9; color: #475569; }
-.badge.converted { background: #dcfce7; color: #166534; }
-.steps { margin-top: 10px; }
-.steps-title { font-weight: 600; font-size: 13px; margin: 6px 0 10px; }
-.steps-list { list-style: none; padding: 0; margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.step-item { display: flex; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.warn {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.actions {
+  display: flex;
+  gap: 12px;
+  margin: 18px 0;
+  flex-wrap: wrap;
+}
+.badge {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.badge.recording { background: var(--warning-bg); color: var(--warning); }
+.badge.stopped { background: var(--hover-bg); color: var(--text-secondary); }
+.badge.converted { background: var(--success-bg); color: var(--success); }
+.steps { margin-top: 16px; }
+.steps-title {
+  font-weight: 600;
+  font-size: 14px;
+  margin: 8px 0 12px;
+  color: var(--text-primary);
+}
+.steps-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.step-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
 .step-item:last-child { border-bottom: none; }
-.idx { width: 24px; color: var(--text-secondary); }
-.act { width: 90px; color: var(--primary); font-weight: 600; }
+.idx { width: 28px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.act { width: 96px; color: var(--primary); font-weight: 600; }
 .sel { flex: 1; color: var(--text-secondary); word-break: break-all; }
 .val { color: var(--text-primary); word-break: break-all; }
 </style>

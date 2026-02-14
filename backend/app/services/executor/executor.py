@@ -1,6 +1,7 @@
 """Run test case steps with Playwright (called from Celery task with shared browser)."""
 import os
 import shutil
+import time
 import uuid
 from typing import Any, Optional
 from datetime import datetime
@@ -127,6 +128,12 @@ def run_testcase_steps(
         try:
             for seq, step in enumerate(steps):
                 step_seq = seq + 1
+                # 按录制间隔等待（delay_before_ms），复现录制时的 2–3s 等资源加载
+                delay_ms = step.get("delay_before_ms") or 0
+                if delay_ms > 0:
+                    delay_sec = min(int(delay_ms), 10000) / 1000.0
+                    time.sleep(delay_sec)
+                    _add_log(step_seq * 1000, "INFO", f"等待 {delay_ms} ms（录制间隔）", tool="delay")
                 step_norm = normalize_step(step)
                 log_entry = ExecutionLog(
                     execution_id=record.id,
@@ -146,8 +153,31 @@ def run_testcase_steps(
                             step_seq=step_seq,
                             screenshot_store=screenshot_store,
                         )
-                    else:
+                    elif is_ai_mode:
+                        # AI 模式：规则无法执行的步骤交给 Agent 兜底
                         result = agent_execute_step(step_norm, page, project=project)
+                    else:
+                        # 传统模式：完全不用 AI，规则无法执行的步骤直接失败
+                        action = step_norm.get("action") or "unknown"
+                        err_msg = f"传统执行不支持该步骤（action={action}），请使用 AI 执行或调整步骤为规则可执行类型"
+                        _add_log(step_seq * 1000 + 1, "ERROR", err_msg, tool="unsupported")
+                        log_entry.level = "ERROR"
+                        log_entry.message = err_msg
+                        try:
+                            shot_url = _take_step_screenshot(page, step_seq)
+                            if shot_url:
+                                screenshots.append({"seq": step_seq, "url": shot_url})
+                                log_entry.detail = {"screenshot_url": shot_url}
+                        except Exception:
+                            pass
+                        db.session.add(log_entry)
+                        db.session.commit()
+                        record.status = "failed"
+                        record.error_message = err_msg
+                        record.end_time = datetime.utcnow()
+                        record.screenshots = screenshots
+                        db.session.commit()
+                        return
 
                     msg = result.get("message", "ok")
                     log_entry.message = msg or "完成"

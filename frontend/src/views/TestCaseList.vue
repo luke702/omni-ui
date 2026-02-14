@@ -2,7 +2,7 @@
   <div class="page testcase-list">
     <div class="page-head">
       <div class="head-left">
-        <router-link v-if="projectId" to="/projects" class="back-link">← 项目管理</router-link>
+        <router-link v-if="projectId" to="/projects" class="back-btn">← 项目管理</router-link>
         <h1 class="page-title">{{ projectName ? projectName + ' · 用例' : '测试用例' }}</h1>
       </div>
       <div class="head-actions">
@@ -11,23 +11,23 @@
             全部执行
           </el-button>
         </template>
-        <router-link to="/batch-runs" class="btn-ghost">全部执行记录</router-link>
-        <router-link v-if="projectId" :to="`/projects/${projectId}/recording`" class="btn-ghost">脚本录制（扩展）</router-link>
-        <button type="button" class="btn-primary" @click="showNewDialog">新建用例</button>
+        <router-link to="/batch-runs" class="btn-ghost">执行记录</router-link>
+        <router-link v-if="projectId" :to="`/projects/${projectId}/recording`" class="btn-ghost">脚本录制</router-link>
+        <el-button type="primary" @click="showNewDialog">新建用例</el-button>
       </div>
     </div>
     <div class="card table-card">
-      <el-table :data="list" class="clean-table" stripe>
+      <el-table :data="list" class="data-table" stripe>
         <el-table-column prop="name" label="用例名称" min-width="200" />
         <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
-        <el-table-column prop="steps_count" label="步骤数" width="80" />
-        <el-table-column label="操作" width="340" align="right">
+        <el-table-column prop="steps_count" label="步骤数" width="88" align="center" />
+        <el-table-column label="操作" width="360" align="right">
           <template #default="{ row }">
-            <router-link :to="executionHistoryLink(row)" class="btn-ghost">执行历史</router-link>
-            <button type="button" class="btn-ghost" @click="goEdit(row)">编辑</button>
-            <button type="button" class="btn-ghost primary" @click="runCase(row)">执行</button>
-            <button type="button" class="btn-ghost ai-run" @click="runCaseAI(row)">AI执行</button>
-            <button type="button" class="btn-ghost danger" @click="handleDelete(row)">删除</button>
+            <router-link :to="executionHistoryLink(row)" class="link link-muted">执行历史</router-link>
+            <el-button type="primary" link size="small" @click="goEdit(row)">编辑</el-button>
+            <el-button type="primary" size="small" @click="runCase(row)">执行</el-button>
+            <el-button size="small" @click="runCaseAI(row)">AI 执行</el-button>
+            <el-button type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -160,7 +160,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="newDialogVisible" title="新建用例" width="400" class="clean-dialog" align-center>
+    <el-dialog v-model="newDialogVisible" title="新建用例" width="420" align-center class="form-dialog">
       <el-form :model="newForm" label-width="80px">
         <el-form-item v-if="!projectId" label="项目">
           <el-select v-model="newForm.project_id" placeholder="选择项目" style="width: 100%">
@@ -537,64 +537,30 @@ async function handleDelete(row) {
   align-items: center;
   gap: 12px;
 }
-.back-link {
-  font-size: 13px;
-  color: var(--text-secondary);
-  text-decoration: none;
-}
-.back-link:hover { color: var(--primary); }
 .page-head {
   flex-wrap: wrap;
 }
 .head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
-.project-select {
-  width: 160px;
-}
-.btn-primary {
-  padding: 8px 16px;
-  font-size: 13px;
-  font-weight: 500;
-  color: #fff;
-  background: var(--primary);
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.btn-primary:hover { background: var(--primary-hover); }
-.btn-ghost {
-  padding: 8px 12px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  background: none;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  text-decoration: none;
-  display: inline-block;
-}
-.btn-ghost:hover {
-  color: var(--text-primary);
-  background: var(--hover-bg);
-}
-.btn-ghost.primary { color: var(--primary); }
-.btn-ghost.ai-run { color: #7c3aed; }
-.btn-ghost.ai-run:hover { background: #ede9fe; }
-.btn-ghost.danger { color: var(--danger); }
-.btn-ghost.danger:hover { background: #fef2f2; }
 .table-card { padding: 0; }
-.clean-table :deep(.el-table__header th) {
-  background: #f8fafc;
-  color: var(--text-secondary);
+.data-table :deep(.el-table__header th) {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
-.clean-table :deep(.el-table__body td) { font-size: 13px; }
+.data-table :deep(.el-table__body td) { font-size: 13px; }
+.link-muted {
+  color: var(--text-secondary);
+  margin-right: 4px;
+}
+.link-muted:hover { color: var(--primary); }
+.data-table :deep(.el-button + .el-button),
+.data-table :deep(.link + .el-button) { margin-left: 4px; }
 
-.batch-config-form .config-row { margin-bottom: 16px; }
+.batch-config-form .config-row { margin-bottom: 18px; }
 .batch-config-form .config-row:last-child { margin-bottom: 0; }
 .batch-config-form .config-label {
   display: block;
@@ -604,37 +570,34 @@ async function handleDelete(row) {
   margin-bottom: 8px;
 }
 
-/* 批量执行抽屉 */
 .batch-drawer {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   padding: 0 4px;
 }
 .batch-progress {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  background: var(--bg-secondary, #f8fafc);
-  border-radius: 8px;
+  padding: 12px 16px;
+  background: var(--page-bg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
 }
 .batch-progress-text { font-size: 13px; color: var(--text-primary); }
-.batch-status.running { color: var(--primary); font-weight: 500; }
+.batch-status.running { color: var(--primary); font-weight: 600; }
 .batch-status.done { color: var(--text-secondary); }
-.batch-strategy-tip {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
+.batch-strategy-tip { font-size: 12px; color: var(--text-secondary); }
 .batch-subtitle {
-  margin: 0 0 8px;
-  font-size: 13px;
+  margin: 0 0 10px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
 }
 .batch-live-section .split {
   display: flex;
-  gap: 12px;
+  gap: 14px;
   align-items: stretch;
 }
 .batch-live-section .panel {
@@ -646,7 +609,7 @@ async function handleDelete(row) {
 .batch-live-section .panel-head { margin-bottom: 8px; }
 .batch-live-section .section-title {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -655,20 +618,20 @@ async function handleDelete(row) {
   height: 320px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 10px;
-  background: #fff;
+  border-radius: var(--radius-md);
+  padding: 12px;
+  background: var(--card-bg);
 }
 .batch-live-section .step-card {
   margin-bottom: 12px;
-  padding: 10px;
-  background: var(--bg-secondary, #f8fafc);
-  border-radius: 6px;
+  padding: 10px 12px;
+  background: var(--page-bg);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
 }
 .batch-live-section .step-card.error {
   border-color: var(--danger);
-  background: #fef2f2;
+  background: var(--danger-bg);
 }
 .batch-live-section .step-header {
   display: flex;
@@ -692,35 +655,29 @@ async function handleDelete(row) {
 .waiting.muted, .batch-drawer .muted { padding: 12px; color: var(--text-secondary); font-size: 12px; }
 .batch-result-list {
   border-top: 1px solid var(--border);
-  padding-top: 12px;
+  padding-top: 14px;
 }
 .batch-result-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
-.batch-result-head .batch-subtitle {
-  margin: 0;
-}
-.result-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+.batch-result-head .batch-subtitle { margin: 0; }
+.result-ul { margin: 0; padding: 0; list-style: none; }
 .result-li {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
 }
-.result-li:nth-child(even) { background: var(--bg-secondary, #f8fafc); }
-.result-li.passed .result-status { color: #16a34a; }
+.result-li:nth-child(even) { background: var(--page-bg); }
+.result-li.passed .result-status { color: var(--success); }
 .result-li.failed .result-status { color: var(--danger); }
 .result-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .result-status { font-weight: 500; }
-.result-link { font-size: 12px; color: var(--primary); text-decoration: none; }
+.result-link { font-size: 13px; color: var(--primary); text-decoration: none; }
 .result-link:hover { text-decoration: underline; }
 </style>

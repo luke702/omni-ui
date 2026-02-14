@@ -1,4 +1,4 @@
-"""Projects API: CRUD (name, url, login_url, description)."""
+"""Projects API: CRUD (name, url, login_url, description, openai_base_url, api_key)."""
 import uuid
 from flask import request
 from flask_restx import Namespace, Resource
@@ -8,6 +8,7 @@ from app.extensions import db
 from app.models import Project, User
 from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid, is_valid_url
+from app.utils.crypto import encrypt_password
 
 ns = Namespace("projects", description="Project management")
 
@@ -42,6 +43,8 @@ def _serialize_project(p):
         "url": p.url,
         "login_url": p.login_url or None,
         "description": (p.description or "").strip() or None,
+        "openai_base_url": (p.openai_base_url or "").strip() or None,
+        "api_key_configured": bool((p.api_key_encrypted or "").strip()),
         "created_at": p.created_at.isoformat() if p.created_at else None,
     }
 
@@ -71,6 +74,10 @@ class ProjectList(Resource):
         p = Project(org_id=org, name=name, url=url)
         p.login_url = (data.get("login_url") or "").strip() or None
         p.description = (data.get("description") or "").strip() or None
+        p.openai_base_url = (data.get("openai_base_url") or "").strip() or None
+        raw_key = (data.get("api_key") or "").strip()
+        if raw_key:
+            p.api_key_encrypted = encrypt_password(raw_key)
         db.session.add(p)
         db.session.commit()
         return api_success(_serialize_project(p)), 201
@@ -102,6 +109,11 @@ class ProjectDetail(Resource):
             proj.login_url = (data.get("login_url") or "").strip() or None
         if "description" in data:
             proj.description = (data.get("description") or "").strip() or None
+        if "openai_base_url" in data:
+            proj.openai_base_url = (data.get("openai_base_url") or "").strip() or None
+        if "api_key" in data:
+            raw_key = (data.get("api_key") or "").strip()
+            proj.api_key_encrypted = encrypt_password(raw_key) if raw_key else None
         db.session.commit()
         return api_success(_serialize_project(proj))
 

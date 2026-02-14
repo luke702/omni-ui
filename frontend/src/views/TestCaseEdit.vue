@@ -1,13 +1,11 @@
 <template>
   <div class="page testcase-edit">
     <div class="page-head">
-      <button type="button" class="back-btn" @click="goBack">
-        <span class="back-arrow">←</span> 返回
-      </button>
+      <button type="button" class="back-btn" @click="goBack">← 返回</button>
       <h1 class="page-title">编辑用例</h1>
     </div>
     <div class="card form-card">
-      <el-form label-width="100px" label-position="top">
+      <el-form label-width="100px" label-position="top" class="edit-form">
         <el-form-item label="用例名称">
           <el-input v-model="name" placeholder="用例名称" style="max-width: 400px" />
         </el-form-item>
@@ -84,31 +82,25 @@ async function save() {
 </script>
 
 <style scoped>
-.back-btn {
-  display: inline-flex;
+.page-head {
   align-items: center;
-  gap: 4px;
-  padding: 6px 10px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  background: none;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
+  gap: 12px;
 }
-.back-btn:hover {
-  color: var(--primary);
-  background: var(--hover-bg);
-}
-.back-arrow { font-size: 14px; }
 .form-card {
-  padding: 24px;
+  padding: 28px;
 }
-.form-actions {
-  margin-top: 24px;
-  padding-top: 20px;
+.edit-form :deep(.el-form-item) {
+  margin-bottom: 20px;
+}
+.step-section {
+  margin-top: 28px;
+  padding-top: 24px;
   border-top: 1px solid var(--border);
 }
-.step-section { margin-top: 24px; }
-.form-actions .el-button { margin-right: 8px; }
+.form-actions {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.form-actions .el-button { margin-right: 10px; }
 </style>

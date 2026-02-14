@@ -41,10 +41,10 @@ def run_assertion_evaluation(
         current_app.logger.warning("LangChain not available for assertion evaluation: %s", e)
         return {"passed": False, "message": "LangChain 未安装，无法进行 AI 断言评估。请执行: pip install langchain langchain-core langchain-openai", "logs": []}
 
-    api_key = current_app.config.get("DEEPSEEK_API_KEY")
-    base_url = current_app.config.get("OPENAI_BASE_URL")
+    from app.utils.ai_config import get_project_ai_config
+    api_key, base_url = get_project_ai_config(project)
     if not api_key:
-        return {"passed": False, "message": "未配置 DEEPSEEK_API_KEY", "logs": []}
+        return {"passed": False, "message": "未配置项目 AI API Key（请在项目中配置 AI 地址与 API Key）", "logs": []}
 
     try:
         # 解析断言文本中的 @api、@txt、@markdown、@docs、@pdf，拉取内容并注入上下文

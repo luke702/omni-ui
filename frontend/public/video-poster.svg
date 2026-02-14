@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" fill="none">
+  <defs>
+    <linearGradient id="vpbg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#f1f5f9"/>
+      <stop offset="100%" style="stop-color:#e2e8f0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#vpbg)"/>
+  <circle cx="440" cy="360" r="80" stroke="#334155" stroke-width="4" fill="none"/>
+  <path d="M520 280v160a24 24 0 0 0 48 0V280" stroke="#334155" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M568 360h100" stroke="#334155" stroke-width="3" stroke-linecap="round"/>
+  <text x="700" y="375" font-family="system-ui, sans-serif" font-size="56" font-weight="700" fill="#1e293b" letter-spacing="-0.02em">omniUI</text>
+  <text x="700" y="430" font-family="system-ui, sans-serif" font-size="24" fill="#64748b">Playback</text>
+</svg>

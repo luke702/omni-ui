@@ -1,5 +1,5 @@
 # AI 自动化测试平台 - 一键启动所有依赖
-# 使用前：复制 .env.example 为 .env 并填写 SECRET_KEY、JWT_SECRET_KEY、DEEPSEEK_API_KEY 等
+# 使用前：复制 .env.example 为 .env 并填写 SECRET_KEY、JWT_SECRET_KEY 等；AI 地址与 API Key 在「项目管理」中按项目配置
 
 version: "3.8"
 

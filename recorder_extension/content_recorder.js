@@ -82,6 +82,17 @@ async function getConfig() {
   return resp.config
 }
 
+function stepPayload(action, selector, value, assertion, ai_assertion) {
+  return {
+    action,
+    selector: selector ?? null,
+    value: value ?? null,
+    assertion: assertion ?? null,
+    ai_assertion: ai_assertion ?? null,
+    timestamp: Date.now()
+  }
+}
+
 async function postStep(sessionId, step) {
   // 重要：不要在 content script 里直接 fetch（会遇到 CORS/混合内容限制）
   // 由 background/service worker 代发请求，保证可用。
@@ -117,8 +128,8 @@ function toast(msg) {
   let lastFillSel = ''
   let lastFillValue = ''
 
-  // Record initial navigate
-  postStep(sessionId, { action: 'navigate', selector: null, value: window.location.href, assertion: null, ai_assertion: null })
+  // Record initial navigate（带 timestamp，供后端计算步骤间隔）
+  postStep(sessionId, stepPayload('navigate', null, window.location.href, null, null))
     .then(() => toast('录制已开始（扩展）'))
     .catch((e) => toast('录制启动失败：' + String(e.message || e)))
 
@@ -126,22 +137,22 @@ function toast(msg) {
   const _pushState = history.pushState
   history.pushState = function (...args) {
     _pushState.apply(this, args)
-    postStep(sessionId, { action: 'navigate', selector: null, value: window.location.href, assertion: null, ai_assertion: null }).catch(() => {})
+    postStep(sessionId, stepPayload('navigate', null, window.location.href, null, null)).catch(() => {})
   }
   const _replaceState = history.replaceState
   history.replaceState = function (...args) {
     _replaceState.apply(this, args)
-    postStep(sessionId, { action: 'navigate', selector: null, value: window.location.href, assertion: null, ai_assertion: null }).catch(() => {})
+    postStep(sessionId, stepPayload('navigate', null, window.location.href, null, null)).catch(() => {})
   }
   window.addEventListener('popstate', () => {
-    postStep(sessionId, { action: 'navigate', selector: null, value: window.location.href, assertion: null, ai_assertion: null }).catch(() => {})
+    postStep(sessionId, stepPayload('navigate', null, window.location.href, null, null)).catch(() => {})
   })
 
   document.addEventListener('click', (e) => {
     const t = e.target && e.target.closest ? e.target.closest('*') : e.target
     const sel = buildSelector(t)
     if (!sel) return
-    postStep(sessionId, { action: 'click', selector: sel, value: null, assertion: null, ai_assertion: null })
+    postStep(sessionId, stepPayload('click', sel, null, null, null))
       .catch((err) => toast('录制 click 失败：' + String(err.message || err)))
   }, true)
 
@@ -160,7 +171,7 @@ function toast(msg) {
     lastFillValue = v
     if (lastFillTimer) clearTimeout(lastFillTimer)
     lastFillTimer = setTimeout(() => {
-      postStep(sessionId, { action: 'fill', selector: lastFillSel, value: lastFillValue, assertion: null, ai_assertion: null })
+      postStep(sessionId, stepPayload('fill', lastFillSel, lastFillValue, null, null))
         .catch((err) => toast('录制 fill 失败：' + String(err.message || err)))
     }, 500)
   }, true)

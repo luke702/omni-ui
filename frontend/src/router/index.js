@@ -30,7 +30,12 @@ router.beforeEach((to, from, next) => {
   if (to.meta.requiresAuth && !authStore.isAuthenticated) {
     next({ name: 'Login', query: { redirect: to.fullPath } })
   } else if (!to.meta.requiresAuth && authStore.isAuthenticated && (to.name === 'Login' || to.name === 'Register')) {
-    next({ name: 'ProjectList' })
+    // 点击「退出」带 logout=1 时允许留在登录页，不重定向
+    if (to.name === 'Login' && to.query.logout === '1') {
+      next()
+    } else {
+      next({ name: 'ProjectList' })
+    }
   } else {
     next()
   }

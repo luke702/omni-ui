@@ -1,7 +1,7 @@
 <template>
   <div class="step-editor">
-    <h4>步骤</h4>
-    <el-table :data="modelValue" border>
+    <h4 class="section-title">步骤</h4>
+    <el-table :data="modelValue" class="steps-table" border>
       <el-table-column label="步骤" width="72" align="center">
         <template #default="{ $index }">{{ $index + 1 }}</template>
       </el-table-column>
@@ -55,13 +55,13 @@
         </template>
       </el-table-column>
     </el-table>
-    <el-button type="primary" plain size="small" style="margin-top: 8px" @click="add">添加步骤</el-button>
+    <el-button type="primary" plain size="small" class="add-step-btn" @click="add">添加步骤</el-button>
 
     <el-dialog
       v-model="assertionDialogVisible"
       :title="`编辑断言 · 步骤 ${assertionEditIndex + 1}`"
       width="560px"
-      class="assertion-dialog"
+      class="form-dialog assertion-dialog"
       destroy-on-close
       @closed="assertionEditRow = null"
     >
@@ -184,8 +184,22 @@ function remove(index) {
 </script>
 
 <style scoped>
-.step-editor h4 {
-  margin-bottom: 12px;
+.section-title {
+  margin: 0 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.steps-table :deep(.el-table__header th) {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.steps-table :deep(.el-table__body td) {
+  font-size: 13px;
+}
+.add-step-btn {
+  margin-top: 12px;
 }
 .assertion-cell {
   display: flex;
@@ -201,18 +215,25 @@ function remove(index) {
 }
 .preview-tag {
   font-size: 10px;
-  padding: 0 4px;
-  border-radius: 2px;
-  margin-right: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-right: 6px;
+  font-weight: 500;
 }
-.preview-tag.traditional { background: #e0f2fe; color: #0369a1; }
-.preview-tag.ai { background: #fce7f3; color: #9d174d; }
+.preview-tag.traditional { background: var(--info-bg); color: var(--info); }
+.preview-tag.ai { background: #f5f3ff; color: #6d28d9; }
 .preview-text { margin-right: 8px; }
-.preview-empty { color: var(--text-tertiary, #94a3b8); }
-.assertion-dialog :deep(.el-dialog__body) { padding-top: 8px; }
-.assertion-fields { display: flex; flex-direction: column; gap: 16px; }
-.field-block label { display: block; margin-bottom: 6px; font-size: 0.8125rem; font-weight: 500; color: var(--text-primary); }
+.preview-empty { color: var(--text-tertiary); }
+.assertion-dialog :deep(.el-dialog__body) { padding-top: 12px; }
+.assertion-fields { display: flex; flex-direction: column; gap: 18px; }
+.field-block label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
 .field-row { display: flex; align-items: center; gap: 16px; margin-top: 10px; flex-wrap: wrap; }
-.field-inline label { margin-right: 6px; font-size: 0.8125rem; color: var(--text-secondary); }
-.field-hint { margin-top: 4px; font-size: 0.75rem; color: var(--text-secondary); }
+.field-inline label { margin-right: 6px; font-size: 13px; color: var(--text-secondary); }
+.field-hint { margin-top: 6px; font-size: 12px; color: var(--text-secondary); }
 </style>

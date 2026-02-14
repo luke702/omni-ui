@@ -34,8 +34,12 @@ def _session_for_org(session_id: str):
     return sess, None
 
 
+# 步骤间隔上限（毫秒），避免录制长时间停顿拖慢回放
+MAX_DELAY_BEFORE_MS = 10000
+
+
 def _normalize_and_merge(existing_steps: list, new_step: dict) -> list:
-    """Merge/debounce steps so replay is deterministic."""
+    """Merge/debounce steps so replay is deterministic. 计算并写入 delay_before_ms（录制间隔）."""
     steps = list(existing_steps or [])
     action = new_step.get("action")
     selector = new_step.get("selector")
@@ -43,7 +47,7 @@ def _normalize_and_merge(existing_steps: list, new_step: dict) -> list:
     assertion = new_step.get("assertion")
     ai_assertion = new_step.get("ai_assertion")
     remark = new_step.get("remark")
-    step = {"action": action, "selector": selector, "value": value, "assertion": assertion, "ai_assertion": ai_assertion, "remark": remark}
+    ts = new_step.get("timestamp")
 
     # Drop invalid empties early
     if not action:
@@ -59,13 +63,34 @@ def _normalize_and_merge(existing_steps: list, new_step: dict) -> list:
         last = steps[-1]
         if last.get("action") == "fill" and last.get("selector") == selector:
             last["value"] = value
+            if ts is not None:
+                last["timestamp"] = ts
             return steps
+
+    # 计算与上一步的时间间隔（毫秒），供执行时按间隔等待
+    delay_before_ms = 0
+    if steps:
+        last_ts = steps[-1].get("timestamp")
+        if last_ts is not None and ts is not None and ts >= last_ts:
+            delay_before_ms = min(int(ts - last_ts), MAX_DELAY_BEFORE_MS)
+
+    step = {
+        "action": action,
+        "selector": selector,
+        "value": value,
+        "assertion": assertion,
+        "ai_assertion": ai_assertion,
+        "remark": remark,
+        "delay_before_ms": delay_before_ms,
+    }
+    if ts is not None:
+        step["timestamp"] = ts
     steps.append(step)
     return steps
 
 
 def _steps_with_waits(raw_steps: list) -> list:
-    """Insert wait_for_selector before click/fill/assert actions if needed."""
+    """Insert wait_for_selector before click/fill/assert actions if needed. 透传 delay_before_ms 供执行时按间隔等待."""
     out = []
     for s in raw_steps or []:
         action = s.get("action")
@@ -80,6 +105,7 @@ def _steps_with_waits(raw_steps: list) -> list:
             "assertion": s.get("assertion") if "assertion" in s else None,
             "ai_assertion": s.get("ai_assertion") if "ai_assertion" in s else None,
             "remark": s.get("remark") if "remark" in s else None,
+            "delay_before_ms": s.get("delay_before_ms", 0) or 0,
         })
     return out
 

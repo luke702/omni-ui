@@ -34,8 +34,8 @@ def agent_execute_step(step: Dict[str, Any], page: Any, project: Optional[Any] =
         current_app.logger.warning("LangChain not available, falling back to rule engine")
         return rule_run(normalized, page, project=project)
 
-    api_key = current_app.config.get("DEEPSEEK_API_KEY")
-    base_url = current_app.config.get("OPENAI_BASE_URL")
+    from app.utils.ai_config import get_project_ai_config
+    api_key, base_url = get_project_ai_config(project)
     if not api_key:
         return rule_run(normalized, page, project=project)
 

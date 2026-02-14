@@ -1,10 +1,10 @@
 <template>
-  <template v-if="showLayout">
-    <MainLayout>
-      <router-view />
+  <router-view v-slot="{ Component }">
+    <MainLayout v-if="showLayout">
+      <component :is="Component" />
     </MainLayout>
-  </template>
-  <router-view v-else />
+    <component v-else :is="Component" />
+  </router-view>
 </template>
 
 <script setup>

@@ -1,11 +1,11 @@
 <template>
   <div class="page batch-run-detail">
     <div class="page-head">
-      <button type="button" class="back-btn" @click="goBack">
-        <span class="back-arrow">←</span> 返回
-      </button>
-      <h1 class="page-title">全部执行报告</h1>
-      <span v-if="record" class="subtitle">{{ record.project_name }} · {{ strategyLabel(record.strategy) }} · {{ executionModeLabel(record.execution_mode) }}</span>
+      <button type="button" class="back-btn" @click="goBack">← 返回</button>
+      <div class="head-title">
+        <h1 class="page-title">全部执行报告</h1>
+        <span v-if="record" class="subtitle">{{ record.project_name }} · {{ strategyLabel(record.strategy) }} · {{ executionModeLabel(record.execution_mode) }}</span>
+      </div>
     </div>
     <div v-if="loading" class="card detail-card">加载中…</div>
     <div v-else-if="record" class="card detail-card">
@@ -23,7 +23,7 @@
           <span class="label">失败</span>
         </div>
         <div class="summary-meta">
-          开始 {{ record.start_time }} — 结束 {{ record.end_time || '—' }}
+          开始 {{ formatDateTime(record.start_time) }} — 结束 {{ formatDateTime(record.end_time) }}
         </div>
       </div>
       <div class="report-table-wrap">
@@ -44,8 +44,8 @@
               <td>{{ i + 1 }}</td>
               <td>{{ it.testcase_name || '—' }}</td>
               <td><span :class="['badge', 'badge-' + (it.status || '')]">{{ statusText(it.status) }}</span></td>
-              <td>{{ fmtTime(it.start_time) }}</td>
-              <td>{{ fmtTime(it.end_time) }}</td>
+              <td>{{ formatDateTime(it.start_time) }}</td>
+              <td>{{ formatDateTime(it.end_time) }}</td>
               <td class="err-cell">{{ it.error_message || '—' }}</td>
               <td>
                 <router-link v-if="it.execution_id" :to="`/executions/${it.execution_id}`" class="link">详情</router-link>
@@ -68,6 +68,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getBatchRun } from '@/api/batchRuns'
 import { buildReportHtml, downloadReport } from '@/utils/executionReport'
+import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -89,15 +90,6 @@ function executionModeLabel(mode) {
 function statusText(s) {
   const map = { passed: '通过', failed: '失败', running: '运行中', pending: '等待', cancelled: '已取消' }
   return map[s] || s || '—'
-}
-
-function fmtTime(t) {
-  if (!t) return '—'
-  try {
-    return new Date(t).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' })
-  } catch {
-    return t
-  }
 }
 
 const reportItems = computed(() => {
@@ -144,69 +136,52 @@ onMounted(async () => {
 
 <style scoped>
 .page-head {
-  display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
   flex-wrap: wrap;
 }
-.back-btn {
-  display: inline-flex;
-  align-items: center;
+.card {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.detail-card { padding: 28px; }
+.head-title {
+  display: flex;
+  flex-direction: column;
   gap: 4px;
-  padding: 6px 10px;
-  font-size: 13px;
-  color: var(--text-secondary);
-  background: none;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
 }
-.back-btn:hover {
-  color: var(--primary);
-  background: var(--hover-bg);
-}
-.back-arrow { font-size: 14px; }
-.page-title { margin: 0; font-size: 18px; font-weight: 600; color: var(--text-primary); }
 .subtitle {
   font-size: 13px;
   color: var(--text-secondary);
 }
-.card {
-  background: #fff;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-.detail-card { padding: 24px; }
 .report-summary {
   display: flex;
   align-items: center;
   gap: 20px;
   flex-wrap: wrap;
-  padding-bottom: 16px;
+  padding-bottom: 20px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 .summary-item {
-  padding: 12px 20px;
-  background: #f8fafc;
-  border-radius: 8px;
+  padding: 14px 22px;
+  background: var(--page-bg);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
-  min-width: 80px;
+  min-width: 88px;
   text-align: center;
 }
-.summary-item .num { font-size: 22px; font-weight: 700; display: block; }
-.summary-item .label { font-size: 12px; color: var(--text-secondary); }
-.summary-item.total .num { color: #64748b; }
-.summary-item.passed .num { color: #16a34a; }
-.summary-item.failed .num { color: #dc2626; }
+.summary-item .num { font-size: 24px; font-weight: 700; display: block; line-height: 1.2; }
+.summary-item .label { font-size: 12px; color: var(--text-secondary); margin-top: 4px; display: block; }
+.summary-item.total .num { color: var(--text-secondary); }
+.summary-item.passed .num { color: var(--success); }
+.summary-item.failed .num { color: var(--danger); }
 .summary-meta {
   font-size: 13px;
   color: var(--text-secondary);
   margin-left: auto;
 }
-.report-table-wrap { overflow-x: auto; margin-bottom: 16px; }
+.report-table-wrap { overflow-x: auto; margin-bottom: 20px; border-radius: var(--radius-md); border: 1px solid var(--border); }
 .report-table {
   width: 100%;
   border-collapse: collapse;
@@ -214,14 +189,15 @@ onMounted(async () => {
 }
 .report-table th {
   text-align: left;
-  padding: 10px 12px;
-  background: #f1f5f9;
-  color: #475569;
+  padding: 12px 14px;
+  background: var(--page-bg);
+  color: var(--text-secondary);
   font-weight: 600;
+  font-size: 12px;
 }
-.report-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
-.report-table .err-cell { max-width: 240px; word-break: break-all; color: #b91c1c; font-size: 12px; }
-.report-table .row-failed { background: #fef2f2; }
+.report-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.report-table .err-cell { max-width: 260px; word-break: break-all; color: var(--danger); font-size: 12px; }
+.report-table .row-failed { background: var(--danger-bg); }
 .badge {
   display: inline-block;
   padding: 2px 8px;
@@ -229,11 +205,11 @@ onMounted(async () => {
   font-size: 12px;
   font-weight: 500;
 }
-.badge-passed { background: #dcfce7; color: #166534; }
-.badge-failed { background: #fee2e2; color: #991b1b; }
-.badge-running, .badge-pending { background: #fef9c3; color: #854d0e; }
-.badge-cancelled { background: #f1f5f9; color: #475569; }
+.badge-passed { background: var(--success-bg); color: var(--success); }
+.badge-failed { background: var(--danger-bg); color: var(--danger); }
+.badge-running, .badge-pending { background: var(--warning-bg); color: var(--warning); }
+.badge-cancelled { background: var(--hover-bg); color: var(--text-secondary); }
 .link { color: var(--primary); text-decoration: none; }
 .link:hover { text-decoration: underline; }
-.report-actions { margin-top: 8px; }
+.report-actions { margin-top: 12px; }
 </style>

@@ -1,11 +1,18 @@
 <template>
   <div class="main-layout">
     <header class="topbar">
-      <router-link to="/projects" class="brand">自动化测试平台</router-link>
-      <nav class="nav">
-        <router-link to="/projects" class="nav-link">项目管理</router-link>
-        <button type="button" class="nav-btn" @click="logout">退出</button>
-      </nav>
+      <div class="topbar-inner">
+        <router-link to="/projects" class="brand">
+          <img src="/logo.svg" alt="omniUI" class="brand-logo" />
+          <span class="brand-text">omniUI</span>
+        </router-link>
+        <nav class="nav">
+          <router-link to="/projects" class="nav-link">项目管理</router-link>
+          <router-link to="/batch-runs" class="nav-link">执行记录</router-link>
+          <div class="nav-divider" />
+          <button type="button" class="nav-btn" @click="logout">退出</button>
+        </nav>
+      </div>
     </header>
     <main class="main">
       <slot />
@@ -15,14 +22,11 @@
 
 <script setup>
 import { useRouter } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
-const auth = useAuthStore()
 
 function logout() {
-  auth.logout()
-  router.push('/login')
+  router.push({ path: '/login', query: { logout: '1' } })
 }
 </script>
 
@@ -31,60 +35,106 @@ function logout() {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--page-bg, #f8fafc);
+  background: var(--page-bg);
 }
+
 .topbar {
-  height: 52px;
   flex-shrink: 0;
+  background: var(--card-bg);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.topbar-inner {
+  max-width: 1600px;
+  margin: 0 auto;
+  height: 56px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
-  background: #fff;
-  border-bottom: 1px solid var(--border, #e2e8f0);
 }
+
 .brand {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary, #0f172a);
+  display: flex;
+  align-items: center;
+  gap: 10px;
   text-decoration: none;
+  color: var(--text-primary);
+  transition: opacity 0.15s ease;
+}
+
+.brand:hover {
+  opacity: 0.85;
+}
+
+.brand-logo {
+  height: 28px;
+  width: auto;
+  display: block;
+}
+
+.brand-text {
+  font-size: 16px;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
-.brand:hover {
-  color: var(--primary, #334155);
-}
+
 .nav {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
 }
+
 .nav-link {
-  padding: 6px 12px;
+  padding: 8px 14px;
   font-size: 13px;
-  color: var(--text-secondary, #64748b);
+  font-weight: 500;
+  color: var(--text-secondary);
   text-decoration: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  transition: color 0.15s ease, background 0.15s ease;
 }
-.nav-link:hover,
+
+.nav-link:hover {
+  color: var(--text-primary);
+  background: var(--hover-bg);
+}
+
 .nav-link.router-link-active {
-  color: var(--primary, #334155);
-  background: var(--hover-bg, #f1f5f9);
+  color: var(--primary);
+  background: var(--primary-bg);
 }
+
+.nav-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border);
+  margin: 0 8px;
+}
+
 .nav-btn {
-  padding: 6px 12px;
+  padding: 8px 14px;
   font-size: 13px;
-  color: var(--text-secondary, #64748b);
+  font-weight: 500;
+  color: var(--text-secondary);
   background: none;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
 }
+
 .nav-btn:hover {
-  color: var(--text-primary, #0f172a);
-  background: var(--hover-bg, #f1f5f9);
+  color: var(--text-primary);
+  background: var(--hover-bg);
 }
+
 .main {
   flex: 1;
-  padding: 24px;
+  max-width: 1600px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 28px 24px;
 }
 </style>

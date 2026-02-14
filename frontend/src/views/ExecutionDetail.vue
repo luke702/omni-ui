@@ -1,22 +1,20 @@
 <template>
   <div class="page execution-detail">
     <div class="page-head">
-      <button type="button" class="back-btn" @click="goBack">
-        <span class="back-arrow">←</span> 返回
-      </button>
+      <button type="button" class="back-btn" @click="goBack">← 返回</button>
       <div class="title-row">
         <h1 class="page-title">执行详情</h1>
         <span v-if="record?.testcase_name" class="case-name">{{ record.testcase_name }}</span>
-        <span v-if="record" class="execution-mode-badge">{{ executionModeLabel(record.execution_mode) }}</span>
-        <span v-if="record" :class="['status-badge', record.status]">
+        <span v-if="record" class="meta-badge">{{ executionModeLabel(record.execution_mode) }}</span>
+        <span v-if="record" :class="['status-badge', 'status-' + (record.status || '')]">
           {{ statusLabel(record.status) }}
-          <span v-if="isRunning" class="pulse"> · 正在执行</span>
+          <span v-if="isRunning" class="pulse"> · 执行中</span>
         </span>
       </div>
     </div>
     <div class="card detail-card">
       <p v-if="record" class="meta">
-        执行类型：{{ executionModeLabel(record.execution_mode || 'traditional') }} · 开始 {{ record.start_time }} — 结束 {{ record.end_time }}
+        执行类型：{{ executionModeLabel(record.execution_mode || 'traditional') }} · 开始 {{ formatDateTime(record.start_time) }} — 结束 {{ formatDateTime(record.end_time) }}
         <span v-if="record.error_message" class="error">{{ record.error_message }}</span>
       </p>
 
@@ -39,12 +37,14 @@
             controls
             class="playback-video"
             preload="metadata"
+            poster="/video-poster.svg"
           >
             您的浏览器不支持视频播放
           </video>
         </div>
-        <div v-else class="video-placeholder-text muted">
-          本次执行未生成录屏
+        <div v-else class="video-placeholder-text muted video-poster-fallback">
+          <img src="/video-poster.svg" alt="执行回放" class="video-poster-img" />
+          <span>本次执行未生成录屏</span>
         </div>
       </section>
 
@@ -73,6 +73,7 @@
             >
               <div class="step-header">
                 <span class="step-seq">步骤 {{ formatSeq(step.seq) }}</span>
+                <span class="step-time" :title="step.timestamp">{{ formatDateTime(step.timestamp) }}</span>
                 <span class="step-tool">{{ step.tool || '—' }}</span>
                 <span v-if="step.level === 'ERROR'" class="step-level error">失败</span>
               </div>
@@ -111,6 +112,7 @@
             <div v-if="logs.length === 0" class="muted">暂无日志</div>
             <div v-for="row in logs" :key="row.id || row.seq" class="log-row">
               <span class="log-seq">{{ formatSeq(row.seq) }}</span>
+              <span class="log-time" :title="row.timestamp">{{ formatDateTime(row.timestamp) }}</span>
               <span :class="['log-level', (row.level || '').toLowerCase()]">{{ row.level }}</span>
               <span class="log-tool">{{ row.tool || '—' }}</span>
               <span class="log-msg">{{ row.message }}</span>
@@ -126,6 +128,7 @@
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getExecution, getExecutionLogs } from '@/api/executions'
+import { formatDateTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -179,6 +182,7 @@ const processSteps = computed(() => {
     level: log.level,
     message: log.message,
     tool: log.tool,
+    timestamp: log.timestamp,
     screenshotUrl: shots[log.seq] || log.detail?.screenshot_url || null,
   }))
 })
@@ -323,12 +327,13 @@ watch(logs, (n) => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.execution-mode-badge {
+.meta-badge {
   font-size: 12px;
   padding: 4px 10px;
   border-radius: 4px;
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--hover-bg);
+  color: var(--text-secondary);
+  font-weight: 500;
 }
 .status-badge {
   font-size: 12px;
@@ -336,19 +341,19 @@ watch(logs, (n) => {
   padding: 4px 10px;
   border-radius: 4px;
 }
-.status-badge.passed { background: #dcfce7; color: #166534; }
-.status-badge.failed { background: #fee2e2; color: #991b1b; }
-.status-badge.running { background: #fef9c3; color: #854d0e; }
-.status-badge.pending,
-.status-badge.cancelled { background: #f1f5f9; color: #475569; }
+.status-badge.status-passed { background: var(--success-bg); color: var(--success); }
+.status-badge.status-failed { background: var(--danger-bg); color: var(--danger); }
+.status-badge.status-running { background: var(--warning-bg); color: var(--warning); }
+.status-badge.status-pending,
+.status-badge.status-cancelled { background: var(--hover-bg); color: var(--text-secondary); }
 .status-badge .pulse { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.7; } }
 
 .detail-card {
-  padding: 24px;
+  padding: 28px;
 }
 .meta {
-  margin: 0 0 20px;
+  margin: 0 0 24px;
   font-size: 13px;
   color: var(--text-secondary);
 }
@@ -357,17 +362,21 @@ watch(logs, (n) => {
   margin-left: 8px;
 }
 .video-section {
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 .video-section .section-title {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 .video-wrap {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: #000;
   max-width: 960px;
+  box-shadow: var(--shadow-sm);
 }
 .video-wrap.video-placeholder {
   min-height: 280px;
@@ -419,6 +428,20 @@ watch(logs, (n) => {
 .video-placeholder-text.muted {
   color: var(--text-secondary);
 }
+.video-poster-fallback {
+  flex-direction: column;
+  padding: 0;
+  min-height: 200px;
+}
+.video-poster-fallback .video-poster-img {
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  background: var(--page-bg, #f8fafc);
+}
+.video-poster-fallback span {
+  padding: 16px;
+}
 @keyframes recording-blink {
   50% { opacity: 0.5; }
 }
@@ -455,35 +478,37 @@ watch(logs, (n) => {
   margin-top: 10px;
 }
 .new-btn {
-  padding: 6px 10px;
+  padding: 6px 12px;
   font-size: 12px;
+  font-weight: 500;
   color: var(--primary);
-  background: #eef2ff;
-  border: 1px solid #c7d2fe;
+  background: var(--primary-bg);
+  border: 1px solid var(--primary-border);
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
+  transition: background 0.15s ease;
 }
-.new-btn:hover { background: #e0e7ff; }
+.new-btn:hover { background: var(--hover-bg); }
 
 .process-container {
   height: 560px;
   overflow-y: auto;
   padding: 12px 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-secondary, #f8fafc);
+  border-radius: var(--radius-md);
+  background: var(--page-bg);
 }
 .step-card {
   margin: 0 12px 16px;
-  padding: 12px;
-  background: #fff;
-  border-radius: 8px;
+  padding: 14px;
+  background: var(--card-bg);
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
 }
 .step-card.error {
   border-color: var(--danger);
-  background: #fef2f2;
+  background: var(--danger-bg);
 }
 .step-header {
   display: flex;
@@ -495,6 +520,12 @@ watch(logs, (n) => {
 .step-seq {
   font-weight: 600;
   color: var(--text-primary);
+}
+.step-time {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  margin-left: 8px;
 }
 .step-tool {
   color: var(--text-secondary);
@@ -520,12 +551,12 @@ watch(logs, (n) => {
   height: 560px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #fff;
+  border-radius: var(--radius-md);
+  background: var(--card-bg);
 }
 .log-row {
   display: grid;
-  grid-template-columns: 52px 60px 90px 1fr;
+  grid-template-columns: 52px 160px 60px 90px 1fr;
   gap: 10px;
   padding: 8px 10px;
   border-bottom: 1px solid var(--border);
@@ -534,6 +565,7 @@ watch(logs, (n) => {
 }
 .log-row:last-child { border-bottom: none; }
 .log-seq { color: var(--text-secondary); }
+.log-time { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .log-level { font-weight: 600; color: var(--text-secondary); }
 .log-level.error { color: var(--danger); }
 .log-level.warn { color: var(--warning); }

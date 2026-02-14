@@ -33,8 +33,14 @@ defineProps({
   flex-direction: column;
   align-items: center;
 }
+.thumb :deep(.el-image) {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
 .thumb span {
   font-size: 12px;
-  margin-top: 4px;
+  margin-top: 6px;
+  color: var(--text-secondary);
 }
 </style>
