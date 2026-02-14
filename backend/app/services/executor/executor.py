@@ -1,0 +1,264 @@
+"""Run test case steps with Playwright (called from Celery task with shared browser)."""
+import os
+import shutil
+import uuid
+from typing import Any, Optional
+from datetime import datetime
+
+from flask import current_app
+# 导入中文字体配置
+from playwright_font_config import get_browser_context_args, setup_chinese_environment
+
+
+def run_testcase_steps(
+    execution_id: str,
+    browser: Any,
+    get_screenshot_store: Any,
+) -> None:
+    """
+    Load execution record, test case, project; run steps with page; log and update record.
+    browser: playwright Browser instance (from worker).
+    """
+    from app.extensions import db
+    from app.models import ExecutionRecord, ExecutionLog, TestCase, Project
+    from app.services.step_mapper import can_execute_by_rules, execute_by_rule, normalize_step
+    from app.services.agent.agent_builder import agent_execute_step
+    from app.services.agent.tools import tool_assert_text
+
+    try:
+        eid = uuid.UUID(execution_id) if isinstance(execution_id, str) else execution_id
+    except (ValueError, TypeError):
+        current_app.logger.warning("Invalid execution_id: %s", execution_id)
+        return
+    record = db.session.get(ExecutionRecord, eid)
+    if not record or record.status not in ("pending", "running"):
+        return
+    record.status = "running"
+    record.start_time = datetime.utcnow()
+    db.session.commit()
+
+    testcase = db.session.get(TestCase, record.testcase_id)
+    project = db.session.get(Project, testcase.project_id) if testcase else None
+    steps = (testcase.steps or []) if testcase else []
+    if not isinstance(steps, list):
+        steps = []
+    screenshot_store = get_screenshot_store()
+    screenshots: list = []
+
+    def _add_log(seq: int, level: str, message: str, tool: str = "", detail: dict = None):
+        entry = ExecutionLog(
+            execution_id=record.id,
+            seq=seq,
+            level=level,
+            message=message or " ",
+            tool=tool or None,
+            detail=detail,
+            timestamp=datetime.utcnow(),
+        )
+        db.session.add(entry)
+        db.session.commit()
+
+    def _take_step_screenshot(page_any, step_seq: int) -> Optional[str]:
+        """每步执行后截一张图，保证执行详情有截图可看。"""
+        if not screenshot_store:
+            return None
+        try:
+            from app.services.agent.tools import tool_screenshot
+            r = tool_screenshot(page_any)
+            buf = r.get("screenshot_bytes")
+            if buf:
+                return screenshot_store.save(str(execution_id), buf, step_seq)
+        except Exception:
+            pass
+        return None
+
+    # 开始日志
+    _add_log(0, "INFO", f"开始执行，共 {len(steps)} 步", tool="start")
+    if not steps:
+        _add_log(1, "INFO", "无步骤，直接通过", tool="none")
+        record.status = "passed"
+        record.end_time = datetime.utcnow()
+        db.session.commit()
+        return
+
+    try:
+        # 设置中文环境
+        setup_chinese_environment()
+        
+        base_dir = current_app.config.get("SCREENSHOT_STORAGE_PATH", "static/executions")
+        video_dir = os.path.join(base_dir, str(execution_id))
+        os.makedirs(video_dir, exist_ok=True)
+        record_video = True
+        try:
+            # 使用优化的浏览器上下文参数，解决中文乱码问题
+            context_args = get_browser_context_args()
+            context_args["record_video_dir"] = video_dir
+            context = browser.new_context(**context_args)
+            context.set_default_timeout(15000)
+            page = context.new_page()
+            # 设置页面编码
+            page.set_extra_http_headers({
+                "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+                "Accept-Charset": "utf-8"
+            })
+        except Exception as e:
+            err_msg = str(e).lower()
+            if "ffmpeg" in err_msg or "executable" in err_msg or "doesn't exist" in err_msg:
+                current_app.logger.warning("Video recording skipped (ffmpeg missing?). Run: python -m playwright install ffmpeg. Error: %s", e)
+                try:
+                    context.close()
+                except Exception:
+                    pass
+                record_video = False
+                # 使用优化的浏览器上下文参数，解决中文乱码问题
+                context_args = get_browser_context_args()
+                context = browser.new_context(**context_args)
+                context.set_default_timeout(15000)
+                page = context.new_page()
+                # 设置页面编码
+                page.set_extra_http_headers({
+                    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+                    "Accept-Charset": "utf-8"
+                })
+            else:
+                raise
+        # 传统执行模式：每步执行结果即为断言结论——成功则继续，异常则立即终止
+        is_ai_mode = getattr(record, "execution_mode", None) == "ai"
+        try:
+            for seq, step in enumerate(steps):
+                step_seq = seq + 1
+                step_norm = normalize_step(step)
+                log_entry = ExecutionLog(
+                    execution_id=record.id,
+                    seq=step_seq,
+                    level="INFO",
+                    message="",
+                    tool=step_norm.get("action") or "step",
+                    timestamp=datetime.utcnow(),
+                )
+                try:
+                    if can_execute_by_rules(step_norm):
+                        result = execute_by_rule(
+                            step_norm,
+                            page,
+                            project=project,
+                            execution_id=execution_id,
+                            step_seq=step_seq,
+                            screenshot_store=screenshot_store,
+                        )
+                    else:
+                        result = agent_execute_step(step_norm, page, project=project)
+
+                    msg = result.get("message", "ok")
+                    log_entry.message = msg or "完成"
+                    # 每步都截一张图（若本步已带 screenshot_url 则沿用，否则自动截）
+                    shot_url = result.get("screenshot_url") or _take_step_screenshot(page, step_seq)
+                    if shot_url:
+                        screenshots.append({"seq": step_seq, "url": shot_url})
+                        log_entry.detail = {"screenshot_url": shot_url}
+                    db.session.add(log_entry)
+                    db.session.commit()
+
+                    # 传统执行：仅读取「断言规则」执行并写执行记录；AI 执行不跑传统断言
+                    if not is_ai_mode:
+                        assertion_text = (step_norm.get("assertion") or "").strip()
+                        if assertion_text:
+                            action = step_norm.get("action")
+                            selector = step_norm.get("selector") or ""
+                            if action == "assert_text":
+                                _add_log(step_seq * 10 + 1, "INFO", f"断言: 通过(预期包含: {assertion_text[:80]}{'…' if len(assertion_text) > 80 else ''})", tool="assert_ok")
+                            elif selector:
+                                try:
+                                    tool_assert_text(
+                                        page,
+                                        selector=selector,
+                                        value=assertion_text,
+                                        assertion_scope=step_norm.get("assertion_scope", "nearby"),
+                                        assertion_scope_nodes=step_norm.get("assertion_scope_nodes", 10),
+                                    )
+                                    scope_desc = step_norm.get("assertion_scope", "nearby")
+                                    _add_log(step_seq * 10 + 1, "INFO", f"断言: 通过(范围={scope_desc}, 预期包含: {assertion_text[:60]}{'…' if len(assertion_text) > 60 else ''})", tool="assert_ok")
+                                except Exception as assert_err:
+                                    _add_log(step_seq * 10 + 1, "ERROR", f"断言: 失败 — {assert_err}", tool="assert_fail")
+                                    log_entry.message = (log_entry.message or "") + f" [断言失败] {assert_err}"
+                                    db.session.commit()
+                                    record.status = "failed"
+                                    record.error_message = str(assert_err)
+                                    record.end_time = datetime.utcnow()
+                                    record.screenshots = screenshots
+                                    db.session.commit()
+                                    return
+                            else:
+                                _add_log(step_seq * 10 + 1, "INFO", "断言: 跳过(本操作无选择器，无法校验文本)", tool="assert_skip")
+                        else:
+                            _add_log(step_seq * 10 + 1, "INFO", "断言: 跳过(未设置)", tool="assert_skip")
+
+                    # AI 执行：仅读取「AI断言规则」评估，不通过则终止；为空则跳过
+                    ai_assertion_text = (step_norm.get("ai_assertion") or "").strip()
+                    if is_ai_mode:
+                        if not ai_assertion_text:
+                            _add_log(step_seq * 10 + 2, "INFO", "AI断言: 跳过(未设置)", tool="ai_assert_skip")
+                    if is_ai_mode and ai_assertion_text:
+                        from app.services.agent.assertion_evaluator import run_assertion_evaluation
+                        eval_result = run_assertion_evaluation(
+                            page, ai_assertion_text, project=project
+                        )
+                        # 将 AI 执行过程（思考、决策、工具调用与结果）按执行日志格式写入
+                        for i, log_item in enumerate(eval_result.get("logs") or []):
+                            _add_log(
+                                step_seq * 100 + (i + 1),
+                                log_item.get("level", "INFO"),
+                                log_item.get("message", ""),
+                                tool=log_item.get("tool", ""),
+                                detail=log_item.get("detail"),
+                            )
+                        if not eval_result.get("passed"):
+                            log_entry.message = (log_entry.message or "") + " [AI断言: 未通过] " + (eval_result.get("message") or "")
+                            db.session.commit()
+                            record.status = "failed"
+                            record.error_message = "AI断言未通过: " + (eval_result.get("message") or "未通过")
+                            record.end_time = datetime.utcnow()
+                            record.screenshots = screenshots
+                            db.session.commit()
+                            return
+                except Exception as e:
+                    log_entry.level = "ERROR"
+                    log_entry.message = str(e)
+                    # 失败时也截一张图
+                    try:
+                        shot_url = _take_step_screenshot(page, step_seq)
+                        if shot_url:
+                            screenshots.append({"seq": step_seq, "url": shot_url})
+                            log_entry.detail = {"screenshot_url": shot_url, "error": str(e)}
+                    except Exception:
+                        pass
+                    db.session.add(log_entry)
+                    db.session.commit()
+                    record.status = "failed"
+                    record.error_message = str(e)
+                    record.end_time = datetime.utcnow()
+                    record.screenshots = screenshots
+                    db.session.commit()
+                    return
+        finally:
+            video_obj = (page.video if page else None) if record_video else None
+            page.close()
+            context.close()
+            if video_obj:
+                try:
+                    src = video_obj.path()
+                    dest = os.path.join(video_dir, "recording.webm")
+                    shutil.move(str(src), dest)
+                    record.video_url = f"/static/executions/{execution_id}/recording.webm"
+                except Exception as e:
+                    current_app.logger.warning("Save execution video failed: %s", e)
+        _add_log(len(steps) + 1, "INFO", "全部步骤执行完成", tool="end")
+        record.status = "passed"
+    except Exception as e:
+        current_app.logger.exception("Execution failed")
+        record.status = "failed"
+        record.error_message = str(e)
+    finally:
+        record.end_time = record.end_time or datetime.utcnow()
+        record.screenshots = screenshots
+        db.session.commit()

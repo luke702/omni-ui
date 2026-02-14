@@ -1,0 +1,27 @@
+"""Project model: name, url, login_url, description."""
+import uuid
+from datetime import datetime
+from app.extensions import db
+
+
+class Project(db.Model):
+    """Project model."""
+
+    __tablename__ = "projects"
+
+    id = db.Column(db.UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    org_id = db.Column(db.UUID(as_uuid=True), db.ForeignKey("organizations.id"), nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    url = db.Column(db.String(500), nullable=False)
+    login_url = db.Column(db.String(500))
+    description = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    test_cases = db.relationship("TestCase", backref="project", lazy="dynamic", cascade="all, delete-orphan")
+    recording_sessions = db.relationship(
+        "RecordingSession",
+        backref="project",
+        lazy="dynamic",
+        cascade="all, delete-orphan",
+        foreign_keys="RecordingSession.project_id",
+    )

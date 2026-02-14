@@ -1,0 +1,548 @@
+<template>
+  <div class="page execution-detail">
+    <div class="page-head">
+      <button type="button" class="back-btn" @click="goBack">
+        <span class="back-arrow">←</span> 返回
+      </button>
+      <div class="title-row">
+        <h1 class="page-title">执行详情</h1>
+        <span v-if="record?.testcase_name" class="case-name">{{ record.testcase_name }}</span>
+        <span v-if="record" class="execution-mode-badge">{{ executionModeLabel(record.execution_mode) }}</span>
+        <span v-if="record" :class="['status-badge', record.status]">
+          {{ statusLabel(record.status) }}
+          <span v-if="isRunning" class="pulse"> · 正在执行</span>
+        </span>
+      </div>
+    </div>
+    <div class="card detail-card">
+      <p v-if="record" class="meta">
+        执行类型：{{ executionModeLabel(record.execution_mode || 'traditional') }} · 开始 {{ record.start_time }} — 结束 {{ record.end_time }}
+        <span v-if="record.error_message" class="error">{{ record.error_message }}</span>
+      </p>
+
+      <section v-if="record" class="video-section">
+        <h3 class="section-title">执行过程录屏回放</h3>
+        <!-- 执行中：展示最新步骤截图作为“当前画面”，结束后展示完整录屏 -->
+        <div v-if="isRunning" class="video-wrap video-placeholder">
+          <div v-if="latestStepImage" class="live-preview">
+            <img :src="latestStepImage" alt="当前画面" class="playback-video" />
+            <span class="recording-badge">正在录制</span>
+          </div>
+          <div v-else class="video-placeholder-text">
+            <span class="recording-dot"></span>
+            正在录制，结束后可在此回放
+          </div>
+        </div>
+        <div v-else-if="record.video_url" class="video-wrap">
+          <video
+            :src="videoSrc"
+            controls
+            class="playback-video"
+            preload="metadata"
+          >
+            您的浏览器不支持视频播放
+          </video>
+        </div>
+        <div v-else class="video-placeholder-text muted">
+          本次执行未生成录屏
+        </div>
+      </section>
+
+      <div class="split">
+        <section class="panel">
+          <div class="panel-head">
+            <h3 class="section-title">执行过程（便于编写步骤）</h3>
+            <button
+              v-if="processNewCount > 0"
+              type="button"
+              class="new-btn"
+              @click="jumpProcessBottom"
+            >
+              {{ processNewCount }} 条新消息
+            </button>
+          </div>
+          <div
+            ref="processContainer"
+            class="process-container"
+            @scroll.passive="onProcessScroll"
+          >
+            <div
+              v-for="step in processSteps"
+              :key="step.seq"
+              :class="['step-card', step.level === 'ERROR' ? 'error' : '']"
+            >
+              <div class="step-header">
+                <span class="step-seq">步骤 {{ formatSeq(step.seq) }}</span>
+                <span class="step-tool">{{ step.tool || '—' }}</span>
+                <span v-if="step.level === 'ERROR'" class="step-level error">失败</span>
+              </div>
+              <p class="step-message">{{ step.message || '执行中…' }}</p>
+              <div v-if="step.screenshotUrl" class="step-screenshot">
+                <el-image
+                  :src="step.screenshotUrl"
+                  fit="contain"
+                  :preview-src-list="[step.screenshotUrl]"
+                  style="max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer;"
+                />
+              </div>
+            </div>
+            <div v-if="isRunning && processSteps.length === 0" class="waiting">
+              <span class="muted">等待第一步…</span>
+            </div>
+            <div v-else-if="!record?.screenshots?.length && !isRunning && (record?.status === 'passed' || record?.status === 'failed')" class="muted">
+              无步骤截图
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h3 class="section-title">日志列表</h3>
+            <button
+              v-if="logNewCount > 0"
+              type="button"
+              class="new-btn"
+              @click="jumpLogBottom"
+            >
+              {{ logNewCount }} 条新消息
+            </button>
+          </div>
+          <div ref="logContainer" class="log-container" @scroll.passive="onLogScroll">
+            <div v-if="logs.length === 0" class="muted">暂无日志</div>
+            <div v-for="row in logs" :key="row.id || row.seq" class="log-row">
+              <span class="log-seq">{{ formatSeq(row.seq) }}</span>
+              <span :class="['log-level', (row.level || '').toLowerCase()]">{{ row.level }}</span>
+              <span class="log-tool">{{ row.tool || '—' }}</span>
+              <span class="log-msg">{{ row.message }}</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { getExecution, getExecutionLogs } from '@/api/executions'
+
+const route = useRoute()
+const router = useRouter()
+const record = ref(null)
+const logs = ref([])
+const processContainer = ref(null)
+const logContainer = ref(null)
+let timer = null
+
+// IM 式滚动：用户在底部才自动滚动；否则提示“新消息”
+const processAutoScroll = ref(true)
+const processNewCount = ref(0)
+const logAutoScroll = ref(true)
+const logNewCount = ref(0)
+const prevLogLen = ref(0)
+
+const isRunning = computed(() => {
+  const s = record.value?.status
+  return s === 'running' || s === 'pending'
+})
+
+// 视频地址：与截图同源，相对路径由当前页同源请求
+const videoSrc = computed(() => record.value?.video_url || '')
+
+// 执行中时展示最新一步的截图作为“当前画面”
+const latestStepImage = computed(() => {
+  const steps = processSteps.value || []
+  for (let i = steps.length - 1; i >= 0; i--) {
+    if (steps[i].screenshotUrl) return steps[i].screenshotUrl
+  }
+  return null
+})
+
+// 步骤序号展示：主步 1,2,3…；AI 子步 101,102… 显示为 1.1, 1.2
+function formatSeq(seq) {
+  if (seq == null) return '—'
+  const n = Number(seq)
+  if (n >= 100) return `${Math.floor(n / 100)}.${n % 100}`
+  return String(n)
+}
+
+// 合并日志与截图，按步骤展示 UI 过程（方便编写步骤时对照）
+const processSteps = computed(() => {
+  const logList = logs.value || []
+  const shots = (record.value?.screenshots || []).reduce((acc, it) => {
+    acc[it.seq] = it.url
+    return acc
+  }, {})
+  return logList.map((log) => ({
+    seq: log.seq,
+    level: log.level,
+    message: log.message,
+    tool: log.tool,
+    screenshotUrl: shots[log.seq] || log.detail?.screenshot_url || null,
+  }))
+})
+
+function goBack() {
+  const pid = record.value?.project_id
+  if (pid) router.push(`/projects/${pid}/executions`)
+  else router.push('/executions')
+}
+
+async function load() {
+  const id = route.params.executionId || route.params.id
+  if (!id) return
+  const res = await getExecution(id)
+  record.value = res.data?.data ?? res.data
+  const logRes = await getExecutionLogs(id, { page: 1, per_page: 200 })
+  const data = logRes.data?.data ?? logRes.data
+  logs.value = data?.items ?? []
+  await nextTick()
+  if (processAutoScroll.value) scrollProcessToBottom()
+  if (logAutoScroll.value) scrollLogToBottom()
+}
+
+function scrollProcessToBottom() {
+  const el = processContainer.value
+  if (el) el.scrollTop = el.scrollHeight
+}
+
+function scrollLogToBottom() {
+  const el = logContainer.value
+  if (el) el.scrollTop = el.scrollHeight
+}
+
+function nearBottom(el) {
+  if (!el) return true
+  const threshold = 36
+  return el.scrollHeight - (el.scrollTop + el.clientHeight) <= threshold
+}
+
+function onProcessScroll() {
+  const el = processContainer.value
+  processAutoScroll.value = nearBottom(el)
+  if (processAutoScroll.value) processNewCount.value = 0
+}
+
+function onLogScroll() {
+  const el = logContainer.value
+  logAutoScroll.value = nearBottom(el)
+  if (logAutoScroll.value) logNewCount.value = 0
+}
+
+function jumpProcessBottom() {
+  processAutoScroll.value = true
+  processNewCount.value = 0
+  nextTick(() => scrollProcessToBottom())
+}
+
+function jumpLogBottom() {
+  logAutoScroll.value = true
+  logNewCount.value = 0
+  nextTick(() => scrollLogToBottom())
+}
+
+function statusLabel(s) {
+  const map = { passed: '通过', failed: '失败', running: '运行中', pending: '等待', cancelled: '已取消' }
+  return map[s] || s
+}
+
+function executionModeLabel(mode) {
+  return mode === 'ai' ? 'AI执行' : '传统执行'
+}
+
+onMounted(() => {
+  load()
+  const tick = () => {
+    load()
+    if (!isRunning.value) {
+      if (timer) clearInterval(timer)
+      timer = null
+    }
+  }
+  // 执行中 800ms 轮询以实时展示 UI 过程；结束后停止轮询
+  timer = setInterval(tick, 800)
+})
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+})
+
+watch(logs, (n) => {
+  const newLen = (n || []).length
+  const delta = Math.max(0, newLen - prevLogLen.value)
+  prevLogLen.value = newLen
+  if (delta === 0) return
+  // 仅在执行中持续增量提示
+  if (processAutoScroll.value) {
+    nextTick(() => scrollProcessToBottom())
+  } else {
+    processNewCount.value += delta
+  }
+  if (logAutoScroll.value) {
+    nextTick(() => scrollLogToBottom())
+  } else {
+    logNewCount.value += delta
+  }
+}, { deep: true })
+</script>
+
+<style scoped>
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.back-btn:hover {
+  color: var(--primary);
+  background: var(--hover-bg);
+}
+.back-arrow { font-size: 14px; }
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.case-name {
+  font-size: 13px;
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: #fff;
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.execution-mode-badge {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #475569;
+}
+.status-badge {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+.status-badge.passed { background: #dcfce7; color: #166534; }
+.status-badge.failed { background: #fee2e2; color: #991b1b; }
+.status-badge.running { background: #fef9c3; color: #854d0e; }
+.status-badge.pending,
+.status-badge.cancelled { background: #f1f5f9; color: #475569; }
+.status-badge .pulse { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.7; } }
+
+.detail-card {
+  padding: 24px;
+}
+.meta {
+  margin: 0 0 20px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.meta .error {
+  color: var(--danger);
+  margin-left: 8px;
+}
+.video-section {
+  margin-bottom: 24px;
+}
+.video-section .section-title {
+  margin-bottom: 10px;
+}
+.video-wrap {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+  max-width: 960px;
+}
+.video-wrap.video-placeholder {
+  min-height: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.live-preview {
+  position: relative;
+  width: 100%;
+  max-height: 540px;
+}
+.live-preview .playback-video {
+  width: 100%;
+  display: block;
+  max-height: 540px;
+  object-fit: contain;
+}
+.recording-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(220, 38, 38, 0.9);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recording-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: recording-blink 1s ease-in-out infinite;
+}
+.video-placeholder-text {
+  padding: 48px 24px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.video-placeholder-text.muted {
+  color: var(--text-secondary);
+}
+@keyframes recording-blink {
+  50% { opacity: 0.5; }
+}
+.playback-video {
+  width: 100%;
+  display: block;
+  max-height: 540px;
+}
+.section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.split {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+}
+.panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.panel:first-child { flex: 1.2; }
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+.new-btn {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--primary);
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.new-btn:hover { background: #e0e7ff; }
+
+.process-container {
+  height: 560px;
+  overflow-y: auto;
+  padding: 12px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary, #f8fafc);
+}
+.step-card {
+  margin: 0 12px 16px;
+  padding: 12px;
+  background: #fff;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.step-card.error {
+  border-color: var(--danger);
+  background: #fef2f2;
+}
+.step-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+.step-seq {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.step-tool {
+  color: var(--text-secondary);
+}
+.step-level.error { color: var(--danger); }
+.step-message {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+.step-screenshot {
+  margin-top: 8px;
+}
+.waiting, .muted {
+  padding: 24px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.log-container {
+  height: 560px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 52px 60px 90px 1fr;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  align-items: baseline;
+}
+.log-row:last-child { border-bottom: none; }
+.log-seq { color: var(--text-secondary); }
+.log-level { font-weight: 600; color: var(--text-secondary); }
+.log-level.error { color: var(--danger); }
+.log-level.warn { color: var(--warning); }
+.log-level.info { color: var(--text-secondary); }
+.log-tool { color: var(--text-secondary); }
+.log-msg { color: var(--text-primary); word-break: break-word; }
+
+@media (max-width: 980px) {
+  .split { flex-direction: column; }
+  .process-container, .log-container { height: auto; max-height: 520px; }
+}
+</style>
