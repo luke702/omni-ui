@@ -69,7 +69,6 @@ yarn-error.log*
 *.dylib
 
 # Large files
-*.zip
 *.7z
 *.tar.gz
 *.rar
