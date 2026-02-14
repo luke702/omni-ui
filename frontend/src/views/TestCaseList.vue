@@ -8,10 +8,10 @@
       <div class="head-actions">
         <template v-if="list.length">
           <el-button type="primary" :loading="batchRunning" :disabled="batchRunning" @click="openBatchConfigDialog">
-            全部执行
+            执行全部用例
           </el-button>
         </template>
-        <router-link to="/batch-runs" class="btn-ghost">执行记录</router-link>
+        <router-link to="/batch-runs" class="btn-ghost">全部执行记录</router-link>
         <router-link v-if="projectId" :to="`/projects/${projectId}/recording`" class="btn-ghost">脚本录制</router-link>
         <el-button type="primary" @click="showNewDialog">新建用例</el-button>
       </div>
