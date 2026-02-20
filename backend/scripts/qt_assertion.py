@@ -14,12 +14,75 @@ except ImportError:
     ImageGrab = None
     Image = None
 
-# OCR可选依赖
-try:
-    import pytesseract
-    TESSERACT_AVAILABLE = True
-except ImportError:
-    TESSERACT_AVAILABLE = False
+# OCR引擎（支持多种后端，优先PaddleOCR）
+_OCR_ENGINE = None
+_OCR_TYPE = None
+_OCR_INITIALIZED = False
+
+
+def _get_ocr_engine():
+    """懒加载OCR引擎"""
+    global _OCR_ENGINE, _OCR_TYPE, _OCR_INITIALIZED
+    
+    if _OCR_INITIALIZED:
+        return _OCR_ENGINE, _OCR_TYPE
+    
+    _OCR_INITIALIZED = True
+    
+    # 1. PaddleOCR（推荐）
+    try:
+        import os
+        os.environ['PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK'] = 'True'
+        from paddleocr import PaddleOCR
+        _OCR_ENGINE = PaddleOCR(use_angle_cls=True, lang='ch', show_log=False)
+        _OCR_TYPE = 'paddle'
+        return _OCR_ENGINE, _OCR_TYPE
+    except Exception:
+        pass
+    
+    # 2. EasyOCR
+    try:
+        import easyocr
+        _OCR_ENGINE = easyocr.Reader(['ch_sim', 'en'], gpu=False)
+        _OCR_TYPE = 'easy'
+        return _OCR_ENGINE, _OCR_TYPE
+    except Exception:
+        pass
+    
+    # 3. Tesseract
+    try:
+        import pytesseract
+        _OCR_ENGINE = pytesseract
+        _OCR_TYPE = 'tesseract'
+        return _OCR_ENGINE, _OCR_TYPE
+    except Exception:
+        pass
+    
+    return None, None
+
+
+def _ocr_recognize(image):
+    """OCR识别"""
+    engine, ocr_type = _get_ocr_engine()
+    if not engine:
+        return None, "OCR不可用，请安装 paddleocr"
+    
+    try:
+        if ocr_type == 'paddle':
+            result = engine.ocr(image, cls=True)
+            if result and result[0]:
+                return ' '.join([line[1][0] for line in result[0] if line]), None
+            return "", None
+        elif ocr_type == 'easy':
+            result = engine.readtext(image)
+            if result:
+                return ' '.join([item[1] for item in result]), None
+            return "", None
+        elif ocr_type == 'tesseract':
+            return engine.image_to_string(image, lang='chi_sim+eng').strip(), None
+    except Exception as e:
+        return None, str(e)
+    return None, "未知OCR类型"
 
 
 class QtAssertionResult:
