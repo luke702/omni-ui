@@ -1,0 +1,524 @@
+<template>
+  <div class="page qt-testcase-detail">
+    <div class="page-head">
+      <button type="button" class="back-btn" @click="goBack">← 返回</button>
+      <h1 class="page-title">{{ caseName || '用例步骤' }}</h1>
+      <div class="head-actions">
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </div>
+    </div>
+
+    <div class="card steps-card">
+      <p class="section-title">步骤列表</p>
+      <div v-if="!steps.length" class="muted">暂无步骤，请先录制或添加断言。</div>
+      <ul v-else class="steps-list">
+        <li v-for="(s, i) in steps" :key="i" class="step-row">
+          <span class="idx">{{ i + 1 }}</span>
+          <span class="act">{{ actionLabel(s.action) }}</span>
+          <span class="content-col" :title="stepContent(s)">"{{ stepContent(s) }}"</span>
+          <!-- 显示坐标信息 -->
+          <span v-if="s.selector_qt?.value?.click_point_screen" class="coords" :title="'点击坐标'">
+            📍{{ s.selector_qt.value.click_point_screen[0] }}, {{ s.selector_qt.value.click_point_screen[1] }}
+          </span>
+          <!-- fill步骤显示输入值 -->
+          <template v-if="s.action === 'fill'">
+            <el-input
+              v-model="s.value"
+              placeholder="未录到输入内容，请在此填写"
+              size="small"
+              class="val-input"
+              clearable
+            />
+            <span v-if="!(s.value != null && String(s.value).trim())" class="val-hint">（回放时将向该输入框填入此处内容）</span>
+          </template>
+          <span v-else-if="s.action === 'assert_text'" class="val">"{{ s.assertion ?? s.value ?? '—' }}"</span>
+          <!-- 显示visual截图模板 -->
+          <img
+            v-if="s.visual?.template"
+            :src="'data:image/png;base64,' + s.visual.template"
+            class="visual-thumb"
+            :title="'点击位置: ' + (s.visual.click_point || '-')"
+            @click="showVisualPreview(s.visual)"
+          />
+          <!-- 操作按钮 -->
+          <el-button type="info" link size="small" @click="showStepDetail(s)">详情</el-button>
+          <el-dropdown trigger="click" class="action-dropdown">
+            <el-button type="primary" link size="small">
+              +断言 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item @click="showAddAssertForStep(i, 'assert_visible')">断言-元素可见</el-dropdown-item>
+                <el-dropdown-item @click="showAddAssertForStep(i, 'assert_text')">断言-文本验证</el-dropdown-item>
+                <el-dropdown-item @click="showAddAssertForStep(i, 'assert_window_title')">断言-窗口标题</el-dropdown-item>
+                <el-dropdown-item @click="showAddAssertForStep(i, 'assert_pixel_color')">断言-像素颜色</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+          <el-button type="danger" link size="small" class="del-btn" @click="removeStep(i)">删除</el-button>
+        </li>
+      </ul>
+
+      <el-dialog v-model="addDialogVisible" :title="'添加断言：' + assertTypeLabel" width="520" align-center>
+        <el-form label-width="100px">
+          <!-- 窗口标题断言不需要选择器 -->
+          <template v-if="addType !== 'assert_window_title'">
+            <el-form-item label="选择器来源">
+              <el-select v-model="addForm.copyFromIndex" placeholder="从某一步复制" clearable class="full-width">
+                <el-option v-for="(s, idx) in steps" :key="idx" :label="`第 ${idx + 1} 步 (${actionLabel(s.action)})`" :value="idx" />
+              </el-select>
+            </el-form-item>
+          </template>
+          
+          <!-- 文本断言配置 -->
+          <template v-if="addType === 'assert_text'">
+            <el-form-item label="预期文本">
+              <el-input v-model="addForm.value" placeholder="期望显示的文本" class="full-width" />
+            </el-form-item>
+            <el-form-item label="匹配模式">
+              <el-select v-model="addForm.mode" class="full-width">
+                <el-option label="包含" value="contains" />
+                <el-option label="等于" value="equals" />
+                <el-option label="开头匹配" value="startswith" />
+                <el-option label="结尾匹配" value="endswith" />
+                <el-option label="正则匹配" value="match" />
+              </el-select>
+            </el-form-item>
+          </template>
+          
+          <!-- 窗口标题断言配置 -->
+          <template v-if="addType === 'assert_window_title'">
+            <el-form-item label="预期标题">
+              <el-input v-model="addForm.value" placeholder="期望窗口标题包含的文本" class="full-width" />
+            </el-form-item>
+            <el-form-item label="匹配模式">
+              <el-select v-model="addForm.mode" class="full-width">
+                <el-option label="包含" value="contains" />
+                <el-option label="等于" value="equals" />
+                <el-option label="正则匹配" value="match" />
+              </el-select>
+            </el-form-item>
+          </template>
+          
+          <!-- 像素颜色断言配置 -->
+          <template v-if="addType === 'assert_pixel_color'">
+            <el-form-item label="期望颜色">
+              <div class="color-input-row">
+                <el-input v-model="addForm.colorRGB" placeholder="R,G,B 如: 255,0,0" class="color-text-input" />
+                <span class="color-preview" :style="{ backgroundColor: colorPreviewStyle }"></span>
+              </div>
+            </el-form-item>
+            <el-form-item label="容差">
+              <el-input-number v-model="addForm.tolerance" :min="0" :max="100" :step="5" />
+            </el-form-item>
+          </template>
+          
+          <!-- 高级配置 -->
+          <el-collapse class="assert-advanced">
+            <el-collapse-item title="高级配置" name="advanced">
+              <el-form-item label="超时时间">
+                <el-input-number v-model="addForm.timeout_ms" :min="1000" :max="30000" :step="1000" />
+                <span class="input-unit">毫秒</span>
+              </el-form-item>
+              <el-form-item label="重试次数">
+                <el-input-number v-model="addForm.retry_count" :min="1" :max="10" />
+              </el-form-item>
+              <el-form-item label="失败处理">
+                <el-select v-model="addForm.on_fail" class="full-width">
+                  <el-option label="停止执行" value="stop" />
+                  <el-option label="记录警告并继续" value="warn" />
+                  <el-option label="静默继续" value="continue" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="错误提示">
+                <el-input v-model="addForm.error_message" placeholder="自定义断言失败时的提示信息" class="full-width" />
+              </el-form-item>
+            </el-collapse-item>
+          </el-collapse>
+          
+          <!-- 手动填写选择器 -->
+          <el-form-item v-if="!hasSelectorFromStep && addType !== 'assert_window_title'" label="选择器(JSON)">
+            <el-input v-model="addForm.selectorJson" type="textarea" :rows="3" placeholder='{"strategy":"win32","value":{...}}' />
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <el-button @click="addDialogVisible = false">取消</el-button>
+          <el-button type="primary" :disabled="!canAdd" @click="applyAdd">添加</el-button>
+        </template>
+      </el-dialog>
+
+      <!-- Visual预览对话框 -->
+      <el-dialog v-model="visualPreviewVisible" title="截图模板预览" width="auto" align-center>
+        <div v-if="visualPreviewData?.template" class="visual-preview">
+          <img :src="'data:image/png;base64,' + visualPreviewData.template" class="visual-preview-img" />
+          <div class="visual-info">
+            <p><strong>点击位置:</strong> {{ visualPreviewData.click_point?.join(', ') || '-' }}</p>
+            <p v-if="visualPreviewData.ocr_text?.length"><strong>OCR文字:</strong> {{ visualPreviewData.ocr_text.join(', ') }}</p>
+          </div>
+        </div>
+      </el-dialog>
+
+      <!-- 步骤详情对话框 -->
+      <el-dialog v-model="stepDetailVisible" title="步骤详情" width="600" align-center>
+        <div v-if="stepDetailData" class="step-detail">
+          <div class="detail-section">
+            <h4>基本信息</h4>
+            <p><strong>动作:</strong> {{ stepDetailData.action }}</p>
+            <p v-if="stepDetailData.value"><strong>输入值:</strong> {{ stepDetailData.value }}</p>
+            <p v-if="stepDetailData.content"><strong>内容:</strong> {{ stepDetailData.content }}</p>
+          </div>
+          <div v-if="stepDetailData.selector_qt?.value" class="detail-section">
+            <h4>定位信息</h4>
+            <p v-if="stepDetailData.selector_qt.value.click_point_screen">
+              <strong>点击坐标:</strong> {{ stepDetailData.selector_qt.value.click_point_screen?.join(', ') }}
+            </p>
+            <p v-if="stepDetailData.selector_qt.value.click_point_rel">
+              <strong>相对坐标:</strong> {{ stepDetailData.selector_qt.value.click_point_rel?.map(v => v?.toFixed(4)).join(', ') }}
+            </p>
+            <p v-if="stepDetailData.selector_qt.value.rect">
+              <strong>控件区域:</strong> {{ stepDetailData.selector_qt.value.rect?.join(', ') }}
+            </p>
+            <p v-if="stepDetailData.selector_qt.value.title">
+              <strong>标题:</strong> {{ stepDetailData.selector_qt.value.title }}
+            </p>
+            <p v-if="stepDetailData.selector_qt.value.class_name">
+              <strong>类名:</strong> {{ stepDetailData.selector_qt.value.class_name }}
+            </p>
+          </div>
+          <div v-if="stepDetailData.delay_before_ms" class="detail-section">
+            <h4>延迟</h4>
+            <p><strong>前置延迟:</strong> {{ stepDetailData.delay_before_ms }}ms</p>
+          </div>
+        </div>
+      </el-dialog>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { getQtTestCase, updateQtTestCase } from '@/api/qt'
+import { ElMessage } from 'element-plus'
+import { ArrowDown } from '@element-plus/icons-vue'
+
+const route = useRoute()
+const router = useRouter()
+const projectId = computed(() => route.params.projectId || '')
+const caseId = computed(() => route.params.caseId || '')
+const caseName = ref('')
+const steps = ref([])
+const saving = ref(false)
+const addDialogVisible = ref(false)
+const addType = ref('assert_visible')
+const addForm = ref({ 
+  copyFromIndex: null, 
+  value: '', 
+  selectorJson: '',
+  mode: 'contains',
+  timeout_ms: 5000,
+  retry_count: 3,
+  on_fail: 'stop',
+  error_message: '',
+  colorRGB: '',
+  tolerance: 15
+})
+const addAfterIndex = ref(null) // 在哪个步骤后添加断言
+
+// 断言类型标签
+const assertTypeLabel = computed(() => {
+  const map = {
+    assert_visible: '元素可见',
+    assert_text: '文本验证',
+    assert_window_title: '窗口标题',
+    assert_pixel_color: '像素颜色',
+    assert_hidden: '元素隐藏',
+    assert_enabled: '元素可用'
+  }
+  return map[addType.value] || addType.value
+})
+
+// 颜色预览
+const colorPreviewStyle = computed(() => {
+  const rgb = addForm.value.colorRGB?.split(',').map(v => parseInt(v.trim()))
+  if (rgb && rgb.length >= 3 && rgb.every(v => !isNaN(v))) {
+    return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
+  }
+  return 'transparent'
+})
+
+function normalizeCaseSteps(data) {
+  const raw = data?.steps ?? data?.data?.steps
+  return Array.isArray(raw) ? raw.map(s => ({ ...s })) : []
+}
+
+onMounted(async () => {
+  if (!caseId.value) return
+  try {
+    const res = await getQtTestCase(caseId.value)
+    const data = res.data?.data ?? res.data
+    caseName.value = data?.name ?? ''
+    steps.value = normalizeCaseSteps(data)
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '加载失败')
+  }
+})
+
+function goBack() {
+  router.back()
+}
+
+function actionLabel(action) {
+  const map = { 
+    click: '点击', 
+    fill: '输入', 
+    assert_visible: '断言-可见', 
+    assert_text: '断言-文本', 
+    assert_window_title: '断言-标题', 
+    assert_pixel_color: '断言-颜色',
+    navigate: '导航', 
+    get_text: '取文本', 
+    wait_for_selector: '等待', 
+    screenshot: '截图' 
+  }
+  return map[action] || action
+}
+
+function stepContent(s) {
+  const c = s.content ?? s.content_value ?? ''
+  if (typeof c === 'string' && c.trim()) return c.trim()
+  if (s.action === 'fill' && (s.value != null && String(s.value).trim())) return String(s.value).trim()
+  return '—'
+}
+
+function selectorSummary(s) {
+  const q = s.selector_qt
+  if (!q || typeof q !== 'object') return '—'
+  const v = q.value
+  if (typeof v === 'object' && v !== null) {
+    // 支持 UIA (Name/AutomationId) 和 win32 (title/class_name) 两种策略
+    return v.Name || v.title || v.AutomationId || v.class_name || v.path || JSON.stringify(v).slice(0, 50)
+  }
+  return String(v).slice(0, 50) || '—'
+}
+
+function removeStep(i) {
+  steps.value.splice(i, 1)
+}
+
+// 为指定步骤添加断言
+function showAddAssertForStep(stepIndex, assertType) {
+  addType.value = assertType
+  addAfterIndex.value = stepIndex // 记录在哪个步骤后添加
+  // 默认从当前步骤复制选择器
+  addForm.value = { 
+    copyFromIndex: stepIndex, 
+    value: '', 
+    selectorJson: '',
+    mode: 'contains',
+    timeout_ms: 5000,
+    retry_count: 3,
+    on_fail: 'stop',
+    error_message: '',
+    colorRGB: '',
+    tolerance: 15
+  }
+  addDialogVisible.value = true
+}
+
+function showAddAssertVisible() {
+  addType.value = 'assert_visible'
+  addAfterIndex.value = null
+  addForm.value = { copyFromIndex: steps.value.length ? 0 : null, value: '', selectorJson: '' }
+  addDialogVisible.value = true
+}
+
+function showAddAssertText() {
+  addType.value = 'assert_text'
+  addAfterIndex.value = null
+  addForm.value = { copyFromIndex: steps.value.length ? 0 : null, value: '', selectorJson: '' }
+  addDialogVisible.value = true
+}
+
+const hasSelectorFromStep = computed(() => {
+  const idx = addForm.value.copyFromIndex
+  if (idx == null || idx < 0 || idx >= steps.value.length) return false
+  const s = steps.value[idx]
+  return s?.selector_qt && typeof s.selector_qt === 'object'
+})
+
+function parseSelector(jsonStr) {
+  if (!jsonStr?.trim()) return null
+  try {
+    const o = JSON.parse(jsonStr)
+    if (o && typeof o === 'object' && o.strategy && o.value) return o
+  } catch (_) {}
+  return null
+}
+
+const canAdd = computed(() => {
+  // 窗口标题断言只需要预期标题
+  if (addType.value === 'assert_window_title') {
+    return !!addForm.value.value?.trim()
+  }
+  // 像素颜色断言需要有效的RGB值
+  if (addType.value === 'assert_pixel_color') {
+    const rgb = addForm.value.colorRGB?.split(',').map(v => parseInt(v.trim()))
+    return rgb && rgb.length >= 3 && rgb.every(v => !isNaN(v) && v >= 0 && v <= 255)
+  }
+  // 文本断言需要预期文本
+  if (addType.value === 'assert_text' && !addForm.value.value?.trim()) return false
+  // 其他断言需要选择器
+  if (hasSelectorFromStep.value) return true
+  return !!parseSelector(addForm.value.selectorJson)
+})
+
+function applyAdd() {
+  const step = {
+    action: addType.value,
+    delay_before_ms: 0,
+  // 断言配置
+    timeout_ms: addForm.value.timeout_ms || 5000,
+    retry_count: addForm.value.retry_count || 3,
+    on_fail: addForm.value.on_fail || 'stop',
+  }
+  
+  // 错误提示
+  if (addForm.value.error_message?.trim()) {
+    step.error_message = addForm.value.error_message.trim()
+  }
+  
+  // 窗口标题断言特殊处理
+  if (addType.value === 'assert_window_title') {
+    step.value = addForm.value.value?.trim() || ''
+    step.mode = addForm.value.mode || 'contains'
+  }
+  // 像素颜色断言特殊处理
+  else if (addType.value === 'assert_pixel_color') {
+    const rgb = addForm.value.colorRGB?.split(',').map(v => parseInt(v.trim()))
+    step.expected_color = rgb
+    step.tolerance = addForm.value.tolerance || 15
+    // 需要选择器（坐标）
+    let selector_qt = null
+    if (hasSelectorFromStep.value) {
+      const idx = addForm.value.copyFromIndex
+      selector_qt = steps.value[idx]?.selector_qt ? { ...steps.value[idx].selector_qt } : null
+    } else {
+      selector_qt = parseSelector(addForm.value.selectorJson)
+    }
+    if (selector_qt) {
+      step.selector_qt = selector_qt
+    }
+  }
+  // 文本断言
+  else if (addType.value === 'assert_text') {
+    step.value = addForm.value.value?.trim() || ''
+    step.mode = addForm.value.mode || 'contains'
+    // 需要选择器
+    let selector_qt = null
+    if (hasSelectorFromStep.value) {
+      const idx = addForm.value.copyFromIndex
+      selector_qt = steps.value[idx]?.selector_qt ? { ...steps.value[idx].selector_qt } : null
+    } else {
+      selector_qt = parseSelector(addForm.value.selectorJson)
+    }
+    if (selector_qt) {
+      step.selector_qt = selector_qt
+    }
+  }
+  // 其他断言（assert_visible等）
+  else {
+    let selector_qt = null
+    if (hasSelectorFromStep.value) {
+      const idx = addForm.value.copyFromIndex
+      selector_qt = steps.value[idx]?.selector_qt ? { ...steps.value[idx].selector_qt } : null
+    } else {
+      selector_qt = parseSelector(addForm.value.selectorJson)
+    }
+    if (!selector_qt) {
+      ElMessage.warning('请从某一步复制选择器或填写有效选择器 JSON')
+      return
+    }
+    step.selector_qt = selector_qt
+  }
+  
+  // 在指定步骤后插入，否则添加到末尾
+  if (addAfterIndex.value !== null && addAfterIndex.value >= 0) {
+    steps.value.splice(addAfterIndex.value + 1, 0, step)
+  } else {
+    steps.value.push(step)
+  }
+  addDialogVisible.value = false
+  ElMessage.success('已添加断言步骤')
+}
+
+async function save() {
+  try {
+    await updateQtTestCase(caseId.value, { steps: steps.value })
+    ElMessage.success('已保存')
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || '保存失败')
+  }
+}
+
+// Visual预览
+const visualPreviewVisible = ref(false)
+const visualPreviewData = ref(null)
+
+function showVisualPreview(visual) {
+  if (!visual?.template) return
+  visualPreviewData.value = visual
+  visualPreviewVisible.value = true
+}
+
+// 步骤详情
+const stepDetailVisible = ref(false)
+const stepDetailData = ref(null)
+
+function showStepDetail(step) {
+  stepDetailData.value = step
+  stepDetailVisible.value = true
+}
+</script>
+
+<style scoped>
+.page-head { align-items: center; gap: 12px; flex-wrap: wrap; }
+.steps-card { padding: 16px; }
+.section-title { font-weight: 600; margin: 0 0 12px 0; }
+.steps-list { list-style: none; padding: 0; margin: 0 0 16px 0; }
+.step-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
+.step-row .idx { min-width: 28px; font-weight: 600; color: var(--text-secondary); }
+.step-row .act { min-width: 72px; }
+.step-row .content-col { min-width: 70px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-row .sel { flex: 1; font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
+.step-row .val { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.step-row .val-input { width: 180px; }
+.step-row .val-hint { font-size: 12px; color: var(--el-text-color-secondary); }
+.step-row .coords { font-size: 12px; color: var(--el-color-primary); background: var(--el-fill-color-light); padding: 2px 6px; border-radius: 4px; }
+.step-row .del-btn { flex-shrink: 0; }
+.step-row .visual-thumb {
+  width: 32px; height: 32px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--el-border-color-lighter); object-fit: cover;
+}
+.step-row .visual-thumb:hover { border-color: var(--el-color-primary); }
+.step-row .action-dropdown { flex-shrink: 0; margin-left: 4px; }
+.full-width { width: 100%; }
+
+/* 断言配置样式 */
+.assert-advanced { margin: 16px 0; border: 1px solid var(--el-border-color-lighter); border-radius: 4px; }
+.color-input-row { display: flex; align-items: center; gap: 12px; }
+.color-text-input { flex: 1; }
+.color-preview { width: 32px; height: 32px; border-radius: 4px; border: 1px solid var(--el-border-color-lighter); }
+.input-unit { margin-left: 8px; color: var(--el-text-color-secondary); font-size: 13px; }
+
+.visual-preview { text-align: center; }
+.visual-preview-img { max-width: 320px; border-radius: 8px; border: 1px solid var(--el-border-color-lighter); }
+.visual-info { margin-top: 12px; text-align: left; font-size: 13px; }
+.visual-info p { margin: 4px 0; color: var(--el-text-color-secondary); }
+
+.step-detail { text-align: left; }
+.step-detail .detail-section { margin-bottom: 16px; }
+.step-detail .detail-section h4 { margin: 0 0 8px 0; font-size: 14px; color: var(--el-text-color-primary); border-bottom: 1px solid var(--el-border-color-lighter); padding-bottom: 4px; }
+.step-detail .detail-section p { margin: 4px 0; font-size: 13px; color: var(--el-text-color-secondary); }
+.step-detail .detail-section p strong { color: var(--el-text-color-primary); min-width: 80px; display: inline-block; }
+</style>

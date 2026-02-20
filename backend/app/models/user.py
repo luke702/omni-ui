@@ -15,7 +15,7 @@ class User(db.Model):
     name = db.Column(db.String(50))
     org_id = db.Column(db.UUID(as_uuid=True), db.ForeignKey("organizations.id"), nullable=False)
     is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
 
     def check_password(self, password: str) -> bool:
         """Check password against hash (assume werkzeug security)."""

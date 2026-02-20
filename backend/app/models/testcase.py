@@ -16,8 +16,8 @@ class TestCase(db.Model):
     remark = db.Column(db.Text)  # 用例备注
     steps = db.Column(db.JSON, nullable=False)  # list of {action, selector, value, assertion, ai_assertion, remark}
     created_by = db.Column(db.UUID(as_uuid=True), db.ForeignKey("users.id"), nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
+    updated_at = db.Column(db.DateTime, onupdate=datetime.now)  # 使用本地时间
 
     execution_records = db.relationship(
         "ExecutionRecord", backref="test_case", lazy="dynamic", cascade="all, delete-orphan"

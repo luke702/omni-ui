@@ -99,4 +99,9 @@ def create_app(config_name: str | None = None) -> Flask:
     def serve_execution_static(path):
         return send_from_directory(_screenshot_dir, path)
 
+    _qt_screenshot_dir = os.path.join(_backend_root, "static", "qt_executions")
+    @app.route("/static/qt_executions/<path:path>")
+    def serve_qt_execution_static(path):
+        return send_from_directory(_qt_screenshot_dir, path)
+
     return app

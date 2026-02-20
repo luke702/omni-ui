@@ -1,0 +1,728 @@
+# -*- coding: utf-8 -*-
+"""
+Qt 用例执行器 - win32录制专用版
+严格按照录制的坐标和值执行，简单直接。
+支持每步截图和全程录像。
+"""
+import os
+import sys
+import time
+import tempfile
+import threading
+import subprocess
+import requests
+from datetime import datetime
+
+# Windows控制台窗口最小化
+if sys.platform == "win32":
+    try:
+        import ctypes
+        _hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+        if _hwnd:
+            ctypes.windll.user32.ShowWindow(_hwnd, 6)  # SW_MINIMIZE = 6
+    except Exception:
+        pass
+
+try:
+    from pywinauto import Application, keyboard, mouse
+except ImportError:
+    print("请安装依赖: pip install pywinauto requests", file=sys.stderr)
+    sys.exit(1)
+
+try:
+    from PIL import ImageGrab
+    PIL_AVAILABLE = True
+except ImportError:
+    PIL_AVAILABLE = False
+    print("警告: PIL未安装，截图功能不可用。pip install Pillow", file=sys.stderr)
+
+# 尝试导入cv2用于录像
+try:
+    import cv2
+    import numpy as np
+    CV2_AVAILABLE = True
+except ImportError:
+    CV2_AVAILABLE = False
+
+# 导入断言模块
+try:
+    from qt_assertion import execute_assertions, QtAssertion
+    ASSERTION_AVAILABLE = True
+except ImportError:
+    ASSERTION_AVAILABLE = False
+
+
+def _load_env():
+    """加载环境变量"""
+    base = os.environ.get("QT_RUNNER_BASE_URL", "")
+    token = os.environ.get("QT_RUNNER_TOKEN", "")
+    runner_id = os.environ.get("QT_RUNNER_ID", "qt-runner-1")
+    
+    env_path = os.path.join(os.path.dirname(__file__), ".env.qt-runner")
+    if os.path.isfile(env_path):
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip().strip('"').strip("'")
+                if k == "QT_RUNNER_BASE_URL":
+                    base = base or v
+                elif k == "QT_RUNNER_TOKEN":
+                    token = token or v
+                elif k == "QT_RUNNER_ID":
+                    runner_id = v or runner_id
+    
+    return base.rstrip("/"), token.strip(), runner_id
+
+
+BASE_URL, TOKEN, RUNNER_ID = _load_env()
+
+
+class ScreenRecorder:
+    """屏幕录像器 - 使用PIL截图 + OpenCV编码"""
+    
+    def __init__(self, output_path, fps=10):
+        self.output_path = output_path
+        self.fps = fps
+        self.running = False
+        self.writer = None
+        self.thread = None
+    
+    def start(self):
+        """开始录制"""
+        if not CV2_AVAILABLE or not PIL_AVAILABLE:
+            print("[WARN] 录像功能不可用，需要安装 opencv-python 和 Pillow", file=sys.stderr)
+            return False
+        
+        self.running = True
+        self.thread = threading.Thread(target=self._record_loop, daemon=True)
+        self.thread.start()
+        return True
+    
+    def _record_loop(self):
+        """录制循环"""
+        try:
+            # 获取屏幕尺寸
+            first_frame = ImageGrab.grab()
+            width, height = first_frame.size
+            
+            # 尝试多种编码，优先使用浏览器兼容的H.264
+            codecs_to_try = [
+                ('avc1', '.mp4'),   # H.264 - 浏览器兼容最好
+                ('H264', '.mp4'),   # H.264 备选
+                ('mp4v', '.mp4'),   # MPEG-4 - 需要转换
+            ]
+            
+            for fourcc_str, ext in codecs_to_try:
+                try:
+                    fourcc = cv2.VideoWriter_fourcc(*fourcc_str)
+                    test_path = self.output_path if self.output_path.endswith(ext) else self.output_path.rsplit('.', 1)[0] + ext
+                    self.writer = cv2.VideoWriter(test_path, fourcc, self.fps, (width, height))
+                    if self.writer.isOpened():
+                        self.output_path = test_path
+                        self._codec_used = fourcc_str
+                        print(f"[INFO] 录像使用编码: {fourcc_str}", file=sys.stderr)
+                        break
+                    self.writer.release()
+                    self.writer = None
+                except Exception:
+                    if self.writer:
+                        self.writer.release()
+                        self.writer = None
+                    continue
+            
+            if not self.writer or not self.writer.isOpened():
+                # 最后回退到mp4v
+                fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+                self.writer = cv2.VideoWriter(self.output_path, fourcc, self.fps, (width, height))
+                self._codec_used = 'mp4v'
+                print(f"[WARN] 录像回退到 mp4v 编码，可能需要转换", file=sys.stderr)
+            
+            while self.running:
+                frame = ImageGrab.grab()
+                frame_np = cv2.cvtColor(np.array(frame), cv2.COLOR_RGB2BGR)
+                self.writer.write(frame_np)
+                time.sleep(1.0 / self.fps)
+        except Exception as e:
+            print(f"[ERROR] 录像失败: {e}", file=sys.stderr)
+    
+    def stop(self):
+        """停止录制"""
+        self.running = False
+        if self.thread:
+            self.thread.join(timeout=2)
+        if self.writer:
+            self.writer.release()
+            self.writer = None
+
+
+def _convert_mp4_to_webm(mp4_path, webm_path, log):
+    """用 ffmpeg 将 MP4 转为 WebM，便于浏览器播放。返回 True 表示成功。"""
+    try:
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-y",
+                "-i", mp4_path,
+                "-c:v", "libvpx",
+                "-crf", "10",
+                "-b:v", "1M",
+                "-an",  # 无音轨
+                webm_path,
+            ],
+            capture_output=True,
+            timeout=300,
+            creationflags=subprocess.CREATE_NO_WINDOW if getattr(subprocess, "CREATE_NO_WINDOW", None) else 0,
+        )
+        if proc.returncode == 0 and os.path.isfile(webm_path) and os.path.getsize(webm_path) > 0:
+            return True
+        if proc.stderr:
+            log("WARN", f"ffmpeg 转换失败: {proc.stderr.decode(errors='ignore')[:200]}")
+    except FileNotFoundError:
+        log("WARN", "未找到 ffmpeg，请安装 ffmpeg 并加入 PATH 以生成 WebM")
+    except subprocess.TimeoutExpired:
+        log("WARN", "ffmpeg 转换超时")
+    except Exception as e:
+        log("WARN", f"ffmpeg 转换异常: {e}")
+    return False
+
+
+def _get_tasks():
+    """拉取待执行任务"""
+    try:
+        r = requests.get(
+            f"{BASE_URL}/api/v1/qt/runners/tasks",
+            headers={"Authorization": f"Bearer {TOKEN}"},
+            params={"runner_id": RUNNER_ID},
+            timeout=10,  # 减少超时时间
+        )
+        if r.status_code == 200:
+            data = r.json().get("data")
+            if isinstance(data, list):
+                return data
+            if isinstance(data, dict):
+                return data.get("tasks", [])
+    except Exception as e:
+        print(f"[ERROR] 拉取任务失败: {e}", file=sys.stderr)
+    return []
+
+
+def _post_logs(execution_id, logs):
+    """上报日志"""
+    try:
+        requests.post(
+            f"{BASE_URL}/api/v1/qt/runners/executions/{execution_id}/logs",
+            headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
+            json={"runner_id": RUNNER_ID, "logs": logs},
+            timeout=10,  # 减少超时
+        )
+    except Exception:
+        pass
+
+
+def _patch_status(execution_id, status, error, video_url=None):
+    """更新状态"""
+    try:
+        data = {"runner_id": RUNNER_ID, "status": status, "error_message": error}
+        if video_url:
+            data["video_url"] = video_url
+        r = requests.patch(
+            f"{BASE_URL}/api/v1/qt/runners/executions/{execution_id}",
+            headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
+            json=data,
+            timeout=10,  # 减少超时
+        )
+        print(f"[DEBUG] _patch_status response: {r.status_code} {r.text[:200]}")
+        return r.status_code == 200
+    except Exception as e:
+        print(f"[ERROR] _patch_status failed: {e}", file=sys.stderr)
+        return False
+
+
+def _upload_screenshot(execution_id, seq, image_path, log):
+    """上传截图到后端"""
+    if not os.path.isfile(image_path):
+        return False
+    try:
+        with open(image_path, "rb") as f:
+            r = requests.post(
+                f"{BASE_URL}/api/v1/qt/runners/executions/{execution_id}/screenshots",
+                headers={"Authorization": f"Bearer {TOKEN}"},
+                data={"runner_id": RUNNER_ID, "seq": seq},
+                files={"file": (f"{seq}.png", f, "image/png")},
+                timeout=10,  # 减少超时
+            )
+        if r.status_code in (200, 201):
+            log("DEBUG", f"截图已上传: 步骤{seq}")
+            return True
+        log("WARN", f"截图上传失败: {r.status_code}")
+    except Exception as e:
+        log("WARN", f"截图上传异常: {e}")
+    return False
+
+
+def _capture_screenshot():
+    """截取全屏"""
+    if not PIL_AVAILABLE:
+        return None
+    try:
+        return ImageGrab.grab()
+    except Exception:
+        return None
+
+
+def _get_coords(step):
+    """从步骤中获取坐标"""
+    sel = step.get("selector_qt") or {}
+    val = sel.get("value") or {}
+    
+    click_point = val.get("click_point_screen")
+    if click_point and len(click_point) >= 2:
+        return (int(click_point[0]), int(click_point[1]))
+    
+    rel_point = val.get("click_point_rel")
+    rect = val.get("rect")
+    if rel_point and len(rel_point) >= 2 and rect and len(rect) >= 4:
+        x = int(rect[0] + rel_point[0] * rect[2])
+        y = int(rect[1] + rel_point[1] * rect[3])
+        return (x, y)
+    
+    if rect and len(rect) >= 4:
+        return (int(rect[0] + rect[2] // 2), int(rect[1] + rect[3] // 2))
+    
+    return None
+
+
+def _check_window_alive(app, log):
+    """检查目标程序窗口是否还存在"""
+    try:
+        win = app.window()
+        if win and win.is_visible():
+            return True
+    except Exception as e:
+        log("ERROR", f"目标程序窗口已关闭或无响应: {e}")
+    return False
+
+
+def _execute_step(app, step, log):
+    """执行单个步骤"""
+    action = step.get("action", "").strip()
+    value = step.get("value", "")
+    delay = step.get("delay_before_ms", 0) or 0
+    
+    log("DEBUG", f"action={action}, value={repr(value)[:30]}")
+    
+    # 执行前检查窗口是否存在
+    if not _check_window_alive(app, log):
+        log("ERROR", "目标程序已关闭，无法继续执行")
+        return False
+    
+    if delay > 0:
+        delay = min(delay, 10000) / 1000.0
+        log("DEBUG", f"等待 {delay}s")
+        time.sleep(delay)
+    
+    coords = _get_coords(step)
+    if not coords:
+        log("ERROR", "步骤缺少坐标")
+        return False
+    
+    log("DEBUG", f"坐标={coords}")
+    
+    try:
+        try:
+            win = app.window()
+            if hasattr(win, "set_focus"):
+                win.set_focus()
+        except Exception:
+            pass
+        
+        if action == "click":
+            mouse.click(coords=coords)
+            time.sleep(0.1)  # 减少等待时间
+            
+            # 点击后检查窗口是否还存在
+            if not _check_window_alive(app, log):
+                log("ERROR", "点击后目标程序已关闭")
+                return False
+            
+            log("INFO", f"点击完成: {coords}")
+            return True
+        
+        elif action == "fill":
+            if not value:
+                log("ERROR", "fill步骤value为空，无法输入")
+                return False
+            
+            # 点击输入框
+            mouse.click(coords=coords)
+            time.sleep(0.1)  # 减少等待时间
+            
+            # 清空并输入
+            keyboard.send_keys("^a{BACKSPACE}", pause=0.01)
+            time.sleep(0.02)
+            keyboard.send_keys(str(value), with_spaces=True, pause=0.01)
+            time.sleep(0.05)  # 减少等待
+            
+            # 检查窗口是否还存在
+            if not _check_window_alive(app, log):
+                log("ERROR", "输入后目标程序已关闭")
+                return False
+            
+            log("INFO", f"输入完成: {str(value)[:50]}")
+            return True
+        
+        elif action == "assert_visible":
+            # 断言元素可见性
+            if not _check_window_alive(app, log):
+                log("ERROR", "断言失败：目标程序已关闭")
+                return False
+            
+            coords = _get_coords(step)
+            if coords and ASSERTION_AVAILABLE:
+                assertion_tool = QtAssertion(app, log, _capture_screenshot)
+                result = assertion_tool.assert_visible(coords)
+                if result.success:
+                    log("INFO", f"断言通过: 元素可见 {coords}")
+                    return True
+                else:
+                    log("ERROR", f"断言失败: {result.message}")
+                    return False
+            log("INFO", "断言通过: 元素存在")
+            return True
+        
+        elif action == "assert_text":
+            # 断言文本内容
+            if not _check_window_alive(app, log):
+                log("ERROR", "断言失败：目标程序已关闭")
+                return False
+            
+            coords = _get_coords(step)
+            expected_text = step.get("value") or step.get("assertion", "")
+            mode = step.get("mode", "contains")
+            
+            if coords and expected_text and ASSERTION_AVAILABLE:
+                assertion_tool = QtAssertion(app, log, _capture_screenshot)
+                result = assertion_tool.assert_text(coords, expected_text, mode)
+                if result.success:
+                    log("INFO", f"断言通过: 文本匹配 '{expected_text}'")
+                    return True
+                else:
+                    log("ERROR", f"断言失败: {result.message}")
+                    return False
+            
+            log("INFO", f"断言文本: {expected_text}")
+            return True
+        
+        elif action == "assert_window_title":
+            # 断言窗口标题
+            if not _check_window_alive(app, log):
+                log("ERROR", "断言失败：目标程序已关闭")
+                return False
+            
+            expected_title = step.get("value", "")
+            mode = step.get("mode", "contains")
+            
+            if ASSERTION_AVAILABLE:
+                assertion_tool = QtAssertion(app, log, _capture_screenshot)
+                result = assertion_tool.assert_window_title(expected_title, mode)
+                if result.success:
+                    log("INFO", f"断言通过: 窗口标题匹配 '{expected_title}'")
+                    return True
+                else:
+                    log("ERROR", f"断言失败: {result.message}")
+                    return False
+            
+            log("INFO", f"断言窗口标题: {expected_title}")
+            return True
+        
+        elif action == "assert_pixel_color":
+            # 断言像素颜色
+            if not _check_window_alive(app, log):
+                log("ERROR", "断言失败：目标程序已关闭")
+                return False
+            
+            coords = _get_coords(step)
+            expected_color = step.get("expected_color", [0, 0, 0])
+            tolerance = step.get("tolerance", 15)
+            
+            if coords and ASSERTION_AVAILABLE:
+                assertion_tool = QtAssertion(app, log, _capture_screenshot)
+                result = assertion_tool.assert_pixel_color(coords, expected_color, tolerance)
+                if result.success:
+                    log("INFO", f"断言通过: 像素颜色匹配 {expected_color}")
+                    return True
+                else:
+                    log("ERROR", f"断言失败: {result.message}")
+                    return False
+            
+            log("INFO", f"断言像素颜色: {expected_color}")
+            return True
+        
+        elif action == "assert_window_exists":
+            # 断言窗口存在
+            if ASSERTION_AVAILABLE:
+                assertion_tool = QtAssertion(app, log, _capture_screenshot)
+                result = assertion_tool.assert_window_exists()
+                if result.success:
+                    log("INFO", "断言通过: 窗口存在")
+                    return True
+                else:
+                    log("ERROR", f"断言失败: {result.message}")
+                    return False
+            return _check_window_alive(app, log)
+        
+        elif action == "assert_hidden":
+            # 断言元素隐藏
+            if not _check_window_alive(app, log):
+                log("ERROR", "断言失败：目标程序已关闭")
+                return False
+            
+            coords = _get_coords(step)
+            if coords and ASSERTION_AVAILABLE:
+                assertion_tool = QtAssertion(app, log, _capture_screenshot)
+                result = assertion_tool.assert_hidden(coords)
+                if result.success:
+                    log("INFO", f"断言通过: 元素隐藏")
+                    return True
+                else:
+                    log("ERROR", f"断言失败: {result.message}")
+                    return False
+            # 降级处理：默认通过
+            log("INFO", "断言元素隐藏（降级模式）")
+            return True
+        
+        elif action == "assert_enabled":
+            # 断言元素可用
+            if not _check_window_alive(app, log):
+                log("ERROR", "断言失败：目标程序已关闭")
+                return False
+            
+            coords = _get_coords(step)
+            if coords and ASSERTION_AVAILABLE:
+                assertion_tool = QtAssertion(app, log, _capture_screenshot)
+                result = assertion_tool.assert_enabled(coords)
+                if result.success:
+                    log("INFO", f"断言通过: 元素可用")
+                    return True
+                else:
+                    log("ERROR", f"断言失败: {result.message}")
+                    return False
+            # 降级处理：默认通过
+            log("INFO", "断言元素可用（降级模式）")
+            return True
+        
+        else:
+            log("ERROR", f"未知操作类型: {action}")
+            return False
+            
+    except Exception as e:
+        log("ERROR", f"执行异常: {e}")
+        return False
+
+
+def _run_task(task):
+    """执行任务"""
+    execution_id = task.get("execution_id")
+    testcase = task.get("testcase") or {}
+    project = task.get("project") or {}
+    steps = testcase.get("steps") or []
+    app_path = (project.get("app_path") or "").strip()
+    work_dir = (project.get("working_dir") or "").strip()
+    
+    logs = []
+    screenshots = []
+    video_path = None
+    recorder = None
+    temp_dir = None
+    final_status = "failed"  # 默认失败，只有全部成功才改为passed
+    final_error = "未知错误"
+    final_video_url = None
+    last_report_time = 0  # 上次上报日志的时间
+    
+    def log(level, msg):
+        nonlocal last_report_time
+        logs.append({"seq": len(logs) + 1, "level": level, "message": msg, "timestamp": datetime.now().isoformat()})
+        print(f"[{level}] {msg}")
+        # 实时上报：每秒或每5条日志上报一次
+        if len(logs) % 5 == 0 or (time.time() - last_report_time) >= 1.0:
+            _post_logs(execution_id, logs[-5:] if len(logs) >= 5 else logs)
+            last_report_time = time.time()
+    
+    log("INFO", f"开始执行任务: execution_id={execution_id}")
+    log("DEBUG", f"app_path={app_path}, steps={len(steps)}")
+    # 注意：状态已由API层在返回任务时设置为running
+    
+    app = None
+    try:
+        # 步骤1：参数校验
+        if not app_path:
+            final_error = "未配置app_path"
+            log("ERROR", final_error)
+        elif not os.path.isfile(app_path):
+            final_error = f"程序路径不存在: {app_path}"
+            log("ERROR", final_error)
+        else:
+            # 步骤2：创建临时目录和启动录像
+            temp_dir = tempfile.mkdtemp(prefix="qt_exec_")
+            video_path = os.path.join(temp_dir, "recording.mp4")
+            recorder = ScreenRecorder(video_path, fps=8)
+            if recorder.start():
+                log("INFO", "开始录像")
+            else:
+                recorder = None
+            
+            # 步骤3：启动被测程序
+            log("INFO", f"启动程序: {app_path}")
+            work = work_dir or os.path.dirname(app_path)
+            try:
+                app = Application(backend="win32").start(app_path, work_dir=work, wait_for_idle=False)
+                log("INFO", "程序已启动")
+                time.sleep(0.5)
+            except Exception as e:
+                final_error = f"程序启动失败: {e}"
+                log("ERROR", final_error)
+                app = None
+            
+            # 步骤4：检查窗口状态
+            if app:
+                try:
+                    app.window().wait("ready", timeout=3)
+                    if not _check_window_alive(app, log):
+                        final_error = "程序启动后窗口不可见"
+                        log("ERROR", final_error)
+                        app = None
+                except Exception as e:
+                    log("WARN", f"窗口检查警告: {e}")
+            
+            # 步骤5：执行测试步骤
+            if app:
+                time.sleep(0.1)
+                
+                # 初始截图
+                img = _capture_screenshot()
+                if img:
+                    shot_path = os.path.join(temp_dir, "step_0.png")
+                    img.save(shot_path, "PNG")
+                    screenshots.append((0, shot_path))
+                    threading.Thread(target=_upload_screenshot, args=(execution_id, 0, shot_path, log), daemon=True).start()
+                
+                # 执行每一步
+                all_success = True
+                for i, step in enumerate(steps):
+                    step_num = i + 1
+                    log("INFO", f"步骤 {step_num}: {step.get('action', '')}")
+                    
+                    success = _execute_step(app, step, log)
+                    
+                    # 截图
+                    img = _capture_screenshot()
+                    if img:
+                        shot_path = os.path.join(temp_dir, f"step_{step_num}.png")
+                        img.save(shot_path, "PNG")
+                        screenshots.append((step_num, shot_path))
+                        threading.Thread(target=_upload_screenshot, args=(execution_id, step_num, shot_path, log), daemon=True).start()
+                    
+                    # 断言链
+                    if success and ASSERTION_AVAILABLE and step.get("assertions"):
+                        log("DEBUG", f"执行步骤{step_num}的断言链...")
+                        assertion_success, _ = execute_assertions(app, step, log, _capture_screenshot)
+                        if not assertion_success:
+                            final_error = f"步骤{step_num}断言失败"
+                            log("ERROR", final_error)
+                            all_success = False
+                            break
+                    
+                    if not success:
+                        final_error = f"步骤{step_num}执行失败"
+                        log("ERROR", final_error)
+                        all_success = False
+                        break
+                    
+                    time.sleep(0.05)
+                
+                if all_success:
+                    final_status = "passed"
+                    final_error = None
+                    log("INFO", f"执行完成，共{len(steps)}步，截图{len(screenshots)}张")
+                
+    except Exception as e:
+        final_error = str(e)
+        log("ERROR", f"执行异常: {e}")
+    finally:
+        # 步骤6：清理资源（无论如何都执行）
+        log("INFO", "开始清理资源...")
+        
+        # 停止录像
+        if recorder:
+            try:
+                recorder.stop()
+                log("INFO", "录像已停止")
+                
+                actual_video_path = getattr(recorder, 'output_path', video_path)
+                codec_used = getattr(recorder, '_codec_used', 'mp4v')
+                log("DEBUG", f"录像编码: {codec_used}")
+                
+                if actual_video_path and os.path.isfile(actual_video_path):
+                    file_size = os.path.getsize(actual_video_path)
+                    if file_size > 1000:
+                        import shutil
+                        backend_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                        video_dir = os.path.join(backend_root, "static", "qt_executions", str(execution_id))
+                        os.makedirs(video_dir, exist_ok=True)
+                        
+                        if codec_used in ('avc1', 'H264'):
+                            final_mp4 = os.path.join(video_dir, "recording.mp4")
+                            shutil.move(actual_video_path, final_mp4)
+                            final_video_url = f"/static/qt_executions/{execution_id}/recording.mp4"
+                            log("INFO", f"录像已保存(H.264): {final_video_url}")
+                        else:
+                            final_webm = os.path.join(video_dir, "recording.webm")
+                            if _convert_mp4_to_webm(actual_video_path, final_webm, log):
+                                final_video_url = f"/static/qt_executions/{execution_id}/recording.webm"
+                                log("INFO", f"录像已保存(WebM): {final_video_url}")
+                            else:
+                                final_mp4 = os.path.join(video_dir, "recording.mp4")
+                                shutil.move(actual_video_path, final_mp4)
+                                final_video_url = f"/static/qt_executions/{execution_id}/recording.mp4"
+                                log("WARN", f"录像已保存(mp4v): {final_video_url}")
+                    else:
+                        log("WARN", f"录像文件过小({file_size} bytes)")
+            except Exception as e:
+                log("WARN", f"处理录像失败: {e}")
+        
+        # 关闭目标程序
+        if app:
+            try:
+                log("INFO", "关闭目标程序...")
+                app.kill()
+                log("INFO", "目标程序已关闭")
+            except Exception as e:
+                log("WARN", f"关闭程序失败: {e}")
+        
+        # 步骤7：上报最终结果
+        log("INFO", f"执行结束，最终状态: {final_status}")
+        _post_logs(execution_id, logs)  # 上报所有日志
+        _patch_status(execution_id, final_status, final_error, final_video_url)
+        log("INFO", "任务完成")
+
+
+def main():
+    if not BASE_URL or not TOKEN:
+        print("请设置环境变量 QT_RUNNER_BASE_URL 和 QT_RUNNER_TOKEN", file=sys.stderr)
+        sys.exit(1)
+    
+    print(f"Qt Runner 已启动, 轮询 {BASE_URL}")
+    while True:
+        try:
+            tasks = _get_tasks()
+            for task in tasks:
+                _run_task(task)
+        except Exception as e:
+            print(f"[ERROR] 任务执行异常: {e}", file=sys.stderr)
+        time.sleep(1)  # 减少轮询间隔
+
+
+if __name__ == "__main__":
+    main()

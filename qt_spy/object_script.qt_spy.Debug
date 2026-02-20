@@ -1,0 +1,11 @@
+debug/main.o
+debug/mainwindow.o
+debug/uiarecorder.o
+debug/apiclient.o
+debug/protocol_register.o
+debug/crash_logger.o
+debug/uia_client_guids.o
+debug/moc_mainwindow.o
+debug/moc_uiarecorder.o
+debug/moc_apiclient.o
+debug/moc_uia_worker.o

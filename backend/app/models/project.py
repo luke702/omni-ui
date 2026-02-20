@@ -17,7 +17,7 @@ class Project(db.Model):
     description = db.Column(db.Text)
     openai_base_url = db.Column(db.String(500))
     api_key_encrypted = db.Column(db.Text)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
 
     test_cases = db.relationship("TestCase", backref="project", lazy="dynamic", cascade="all, delete-orphan")
     recording_sessions = db.relationship(

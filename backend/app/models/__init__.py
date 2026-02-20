@@ -9,6 +9,12 @@ from app.models.step_vector import StepVector
 from app.models.recording_session import RecordingSession
 from app.models.batch_run import BatchRun
 from app.models.batch_run_item import BatchRunItem
+from app.models.qt_project import QtProject
+from app.models.qt_testcase import QtTestCase
+from app.models.qt_execution_record import QtExecutionRecord
+from app.models.qt_execution_log import QtExecutionLog
+from app.models.qt_screenshot import QtScreenshot
+from app.models.qt_recording_session import QtRecordingSession
 
 __all__ = [
     "Organization",
@@ -21,4 +27,10 @@ __all__ = [
     "RecordingSession",
     "BatchRun",
     "BatchRunItem",
+    "QtProject",
+    "QtTestCase",
+    "QtExecutionRecord",
+    "QtExecutionLog",
+    "QtScreenshot",
+    "QtRecordingSession",
 ]

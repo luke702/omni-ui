@@ -19,6 +19,6 @@ class ExecutionRecord(db.Model):
     screenshots = db.Column(db.JSON)  # [{"seq": 1, "url": "..."}]
     video_url = db.Column(db.String(500))  # 执行过程录屏回放 URL
     error_message = db.Column(db.Text)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
 
     logs = db.relationship("ExecutionLog", backref="execution_record", lazy="dynamic", cascade="all, delete-orphan")

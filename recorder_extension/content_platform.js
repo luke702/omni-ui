@@ -1,4 +1,4 @@
-// Runs on the AI Test Platform web app domain. Reads token from localStorage and stores it in extension storage.
+// Runs on the OmniUI Recorder Platform web app domain. Reads token from localStorage and stores it in extension storage.
 ;(async function () {
   try {
     const token = window.localStorage.getItem('token') || ''

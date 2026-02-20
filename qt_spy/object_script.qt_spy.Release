@@ -1,0 +1,11 @@
+release/main.o
+release/mainwindow.o
+release/uiarecorder.o
+release/apiclient.o
+release/protocol_register.o
+release/crash_logger.o
+release/uia_client_guids.o
+release/moc_mainwindow.o
+release/moc_uiarecorder.o
+release/moc_apiclient.o
+release/moc_uia_worker.o

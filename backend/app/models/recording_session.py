@@ -19,8 +19,8 @@ class RecordingSession(db.Model):
     # Raw recorded steps (click/fill/navigate...), as JSON list; merged/debounced by backend.
     steps = db.Column(db.JSON, nullable=False, default=list)
 
-    started_at = db.Column(db.DateTime, default=datetime.utcnow)
+    started_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
     stopped_at = db.Column(db.DateTime)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
+    updated_at = db.Column(db.DateTime, onupdate=datetime.now)  # 使用本地时间
 

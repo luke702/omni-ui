@@ -1,0 +1,148 @@
+"""Qt test cases API: CRUD + execute."""
+import uuid
+from flask import request
+from flask_restx import Namespace, Resource
+from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
+
+from app.extensions import db
+from app.models import QtProject, QtTestCase, QtExecutionRecord
+from app.utils.response import api_success, api_error
+from app.utils.validators import is_valid_uuid
+from app.utils.qt_validators import validate_qt_steps
+
+ns = Namespace("qt-testcases", description="Qt test case management")
+
+
+def _org_id():
+    return get_jwt().get("org_id")
+
+
+def _project_for_org(project_id):
+    if not is_valid_uuid(project_id):
+        return None, "Invalid project id"
+    proj = db.session.get(QtProject, uuid.UUID(project_id))
+    if not proj or str(proj.org_id) != str(_org_id()):
+        return None, "Not found"
+    return proj, None
+
+
+def _case_for_org(case_id):
+    if not is_valid_uuid(case_id):
+        return None, "Invalid id"
+    tc = db.session.get(QtTestCase, uuid.UUID(case_id))
+    if not tc or str(tc.org_id) != str(_org_id()):
+        return None, "Not found"
+    return tc, None
+
+
+def _serialize_case(tc):
+    return {
+        "id": str(tc.id),
+        "qt_project_id": str(tc.qt_project_id),
+        "name": tc.name,
+        "remark": (tc.remark or "").strip() or None,
+        "steps": tc.steps or [],
+        "steps_count": len(tc.steps or []),
+        "created_at": tc.created_at.isoformat() if tc.created_at else None,
+        "updated_at": tc.updated_at.isoformat() if tc.updated_at else None,
+    }
+
+
+@ns.route("")
+class QtTestCaseList(Resource):
+    @jwt_required()
+    def get(self):
+        """List Qt test cases; optional qt_project_id filter."""
+        org = _org_id()
+        project_id = request.args.get("qt_project_id")
+        q = QtTestCase.query.filter_by(org_id=org)
+        if project_id and is_valid_uuid(project_id):
+            q = q.filter_by(qt_project_id=uuid.UUID(project_id))
+        cases = q.all()
+        return api_success([_serialize_case(c) for c in cases])
+
+    @jwt_required()
+    def post(self):
+        """Create Qt test case. Body: { qt_project_id, name, remark?, steps? }."""
+        data = request.get_json() or {}
+        project_id = data.get("qt_project_id")
+        name = (data.get("name") or "").strip()
+        if not name or not project_id:
+            return api_error("qt_project_id and name required"), 400
+        if not is_valid_uuid(project_id):
+            return api_error("Invalid qt_project_id"), 400
+        proj, err = _project_for_org(project_id)
+        if err:
+            return api_error(err), 404
+        steps = data.get("steps")
+        if steps is not None:
+            ok, msg = validate_qt_steps(steps)
+            if not ok:
+                return api_error(msg), 400
+        else:
+            steps = []
+        tc = QtTestCase(
+            org_id=_org_id(),
+            qt_project_id=proj.id,
+            name=name,
+            remark=(data.get("remark") or "").strip() or None,
+            steps=steps,
+        )
+        db.session.add(tc)
+        db.session.commit()
+        return api_success(_serialize_case(tc)), 201
+
+
+@ns.route("/<string:case_id>")
+class QtTestCaseDetail(Resource):
+    @jwt_required()
+    def get(self, case_id):
+        tc, err = _case_for_org(case_id)
+        if err:
+            return api_error(err), 404
+        return api_success(_serialize_case(tc))
+
+    @jwt_required()
+    def put(self, case_id):
+        tc, err = _case_for_org(case_id)
+        if err:
+            return api_error(err), 404
+        data = request.get_json() or {}
+        if data.get("name") is not None:
+            tc.name = (data.get("name") or "").strip() or tc.name
+        if "remark" in data:
+            tc.remark = (data.get("remark") or "").strip() or None
+        if "steps" in data:
+            ok, msg = validate_qt_steps(data.get("steps"))
+            if not ok:
+                return api_error(msg), 400
+            tc.steps = data.get("steps") or []
+        db.session.commit()
+        return api_success(_serialize_case(tc))
+
+    @jwt_required()
+    def delete(self, case_id):
+        tc, err = _case_for_org(case_id)
+        if err:
+            return api_error(err), 404
+        db.session.delete(tc)
+        db.session.commit()
+        return api_success(message="Deleted"), 200
+
+
+@ns.route("/<string:case_id>/execute")
+class QtTestCaseExecute(Resource):
+    @jwt_required()
+    def post(self, case_id):
+        """Create Qt execution record (pending). Runner will pick up and run."""
+        tc, err = _case_for_org(case_id)
+        if err:
+            return api_error(err), 404
+        rec = QtExecutionRecord(
+            org_id=tc.org_id,
+            qt_testcase_id=tc.id,
+            status="pending",
+        )
+        db.session.add(rec)
+        db.session.commit()
+        return api_success({"execution_id": str(rec.id)}), 201

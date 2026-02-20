@@ -17,4 +17,4 @@ class StepVector(db.Model):
     step_index = db.Column(db.Integer, nullable=False)
     step_text = db.Column(db.String(500), nullable=False)
     embedding = db.Column(Vector(384))  # MiniLM dimension
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间

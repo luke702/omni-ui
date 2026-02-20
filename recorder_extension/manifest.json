@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "AI Test Platform Recorder",
+  "name": "OmniUI Recorder",
   "version": "0.1.0",
   "description": "Record user actions on real pages and convert to test steps.",
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
   "permissions": ["storage", "activeTab"],
   "permissions": ["storage", "activeTab", "scripting", "tabs"],
   "host_permissions": ["<all_urls>"],
@@ -11,7 +17,13 @@
   },
   "action": {
     "default_title": "Recorder",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
   },
   "options_page": "options.html",
   "content_scripts": [

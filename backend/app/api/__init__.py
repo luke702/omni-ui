@@ -10,9 +10,14 @@ from app.api.vector_search import ns as vector_ns
 from app.api.health import ns as health_ns
 from app.api.recording import ns as recording_ns
 from app.api.batch_runs import ns as batch_runs_ns
+from app.api.qt_projects import ns as qt_projects_ns
+from app.api.qt_testcases import ns as qt_testcases_ns
+from app.api.qt_recording import ns as qt_recording_ns
+from app.api.qt_executions import ns as qt_executions_ns
+from app.api.qt_runners import ns as qt_runners_ns
 
 api_blueprint = Blueprint("api", __name__)
-api = Api(api_blueprint, version="1.0", title="AI Test Platform API", doc="/")
+api = Api(api_blueprint, version="1.0", title="OmniUI Recorder API", doc="/")
 
 api.add_namespace(auth_ns, path="/auth")
 api.add_namespace(projects_ns, path="/projects")
@@ -22,3 +27,8 @@ api.add_namespace(vector_ns, path="/vector")
 api.add_namespace(health_ns, path="/health")
 api.add_namespace(recording_ns, path="/recording")
 api.add_namespace(batch_runs_ns, path="/batch-runs")
+api.add_namespace(qt_projects_ns, path="/qt/projects")
+api.add_namespace(qt_testcases_ns, path="/qt/testcases")
+api.add_namespace(qt_recording_ns, path="/qt/recording")
+api.add_namespace(qt_executions_ns, path="/qt/executions")
+api.add_namespace(qt_runners_ns, path="/qt/runners")

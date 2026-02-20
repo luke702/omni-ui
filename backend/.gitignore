@@ -103,3 +103,7 @@ docker-compose.override.yml
 
 # Local development files
 local_settings.py
+
+# Qt Runner 自动启动时的 pid 文件
+.qt_runner.pid
+.qt_runner.log

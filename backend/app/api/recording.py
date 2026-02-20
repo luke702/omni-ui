@@ -13,6 +13,7 @@ from app.extensions import db
 from app.models import Project, RecordingSession, TestCase
 from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid, validate_steps
+from app.utils.time_utils import get_local_now
 
 ns = Namespace("recording", description="Browser extension recording sessions")
 
@@ -209,7 +210,7 @@ class RecordingSessionStop(Resource):
         if sess.status != "recording":
             return api_success({"status": sess.status})
         sess.status = "stopped"
-        sess.stopped_at = datetime.utcnow()
+        sess.stopped_at = get_local_now()
         db.session.commit()
         return api_success({"status": sess.status})
 
