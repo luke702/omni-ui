@@ -18,12 +18,13 @@
       <el-table :data="list" class="data-table" stripe>
         <el-table-column prop="name" label="用例名称" min-width="180" />
         <el-table-column prop="steps_count" label="步骤数" width="88" align="center" />
-        <el-table-column label="操作" width="320" align="right">
+        <el-table-column label="操作" width="360" align="right">
           <template #default="{ row }">
             <div class="action-btns">
               <router-link :to="executionHistoryLink(row)" class="link link-muted">执行历史</router-link>
               <router-link :to="editLink(row)" class="link">编辑</router-link>
               <el-button type="primary" link size="small" @click="runCase(row)">执行</el-button>
+              <el-button link size="small" @click="runCaseAI(row)">AI 执行</el-button>
               <el-button type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
             </div>
           </template>
@@ -135,6 +136,13 @@
     >
       <div class="batch-config-form">
         <div class="config-row">
+          <span class="config-label">执行类型</span>
+          <el-radio-group v-model="batchExecutionMode">
+            <el-radio value="traditional">传统执行</el-radio>
+            <el-radio value="ai">AI执行</el-radio>
+          </el-radio-group>
+        </div>
+        <div class="config-row">
           <span class="config-label">执行策略</span>
           <el-radio-group v-model="batchStrategy">
             <el-radio value="stop">错误终止</el-radio>
@@ -167,7 +175,7 @@
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getQtTestCases, createQtTestCase, deleteQtTestCase, executeQtTestCase, ensureQtRunner, getQtExecution, getQtExecutionLogs, createQtBatchRun, updateQtBatchRun } from '@/api/qt'
+import { getQtTestCases, createQtTestCase, deleteQtTestCase, executeQtTestCase, executeQtTestCaseAI, ensureQtRunner, getQtExecution, getQtExecutionLogs, createQtBatchRun, updateQtBatchRun } from '@/api/qt'
 import { getQtProject } from '@/api/qt'
 import { buildQtReportHtml, downloadReport } from '@/utils/executionReport'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -182,6 +190,7 @@ const newForm = ref({ name: '' })
 
 // 批量执行状态
 const batchStrategy = ref('stop')
+const batchExecutionMode = ref('traditional')
 const batchConfigVisible = ref(false)
 const batchDrawerVisible = ref(false)
 const currentBatchRunId = ref(null)
@@ -275,6 +284,23 @@ async function runCase(row) {
   }
 }
 
+async function runCaseAI(row) {
+  try {
+    const res = await executeQtTestCaseAI(row.id)
+    const data = res.data?.data ?? res.data
+    const eid = data?.execution_id
+    if (eid) {
+      try {
+        await ensureQtRunner()
+      } catch (_) {}
+      ElMessage.success('已提交 AI 执行，每步将根据 AI 断言评估后决定是否继续')
+      router.push(`/qt/executions/${eid}`)
+    }
+  } catch (e) {
+    ElMessage.error(e?.response?.data?.message || e?.message || 'AI 执行失败')
+  }
+}
+
 async function handleDelete(row) {
   await ElMessageBox.confirm('确定删除该用例？')
   await deleteQtTestCase(row.id)
@@ -342,6 +368,7 @@ async function confirmBatchAndRun() {
   currentBatchRunId.value = null
 
   const stopOnError = batchStrategy.value === 'stop'
+  const isAIMode = batchExecutionMode.value === 'ai'
 
   try {
     // 创建批量执行记录
@@ -349,6 +376,7 @@ async function confirmBatchAndRun() {
       qt_project_id: projectId.value,
       project_name: projectName.value,
       strategy: batchStrategy.value,
+      execution_mode: batchExecutionMode.value,
     })
     const batchData = createRes.data?.data ?? createRes.data
     currentBatchRunId.value = batchData?.id || null
@@ -366,7 +394,10 @@ async function confirmBatchAndRun() {
       let status = 'failed'
       
       try {
-        const res = await executeQtTestCase(tc.id)
+        // 根据执行类型选择不同的API
+        const res = isAIMode 
+          ? await executeQtTestCaseAI(tc.id)
+          : await executeQtTestCase(tc.id)
         executionId = res.data?.data?.execution_id ?? res.data?.execution_id
         
         if (!executionId) {
@@ -441,6 +472,7 @@ function exportBatchReport() {
   const html = buildQtReportHtml({
     title: 'Qt批量执行报告',
     projectName: projectName.value,
+    executionMode: batchExecutionMode.value,
     items,
   })
   

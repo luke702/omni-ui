@@ -142,6 +142,26 @@ class QtTestCaseExecute(Resource):
             org_id=tc.org_id,
             qt_testcase_id=tc.id,
             status="pending",
+            execution_mode="traditional",
+        )
+        db.session.add(rec)
+        db.session.commit()
+        return api_success({"execution_id": str(rec.id)}), 201
+
+
+@ns.route("/<string:case_id>/execute-ai")
+class QtTestCaseExecuteAI(Resource):
+    @jwt_required()
+    def post(self, case_id):
+        """Create Qt execution record in AI mode. Runner will execute with AI assertions."""
+        tc, err = _case_for_org(case_id)
+        if err:
+            return api_error(err), 404
+        rec = QtExecutionRecord(
+            org_id=tc.org_id,
+            qt_testcase_id=tc.id,
+            status="pending",
+            execution_mode="ai",
         )
         db.session.add(rec)
         db.session.commit()

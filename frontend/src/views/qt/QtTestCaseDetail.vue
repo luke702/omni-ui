@@ -64,8 +64,19 @@
             <span v-else class="muted">—</span>
           </span>
           
+          <!-- 断言信息 -->
+          <span class="col-assertion">
+          </span>
+          
           <!-- 操作按钮 -->
           <span class="col-actions">
+              <template v-if="s.assertion || s.ai_assertion">
+              <span v-if="s.assertion" class="assert-tag traditional" title="传统断言">传统</span>
+              <span v-if="s.ai_assertion" class="assert-tag ai" title="AI断言">AI</span>
+            </template>
+            <span v-else class="muted">—</span>
+            <el-button type="primary" link size="small" class="assert-edit-btn" @click="openAssertionDialog(s, i)">AI断言</el-button>
+          
             <el-button type="info" link size="small" @click="showStepDetail(s)">详情</el-button>
             <el-dropdown v-if="!isAssertAction(s.action)" trigger="click">
               <el-button type="primary" link size="small">+断言</el-button>
@@ -213,6 +224,43 @@
             <p><strong>前置延迟:</strong> {{ stepDetailData.delay_before_ms }}ms</p>
           </div>
         </div>
+      </el-dialog>
+
+      <!-- 断言编辑对话框 -->
+      <el-dialog v-model="assertionDialogVisible" :title="`编辑断言 · 步骤 ${(assertionEditIndex || 0) + 1}`" width="560" align-center>
+        <div class="assertion-dialog-content">
+          <div class="assertion-field-block">
+            <label>传统断言</label>
+            <el-input
+              v-model="assertionEditForm.assertion"
+              type="textarea"
+              :rows="2"
+              placeholder="传统执行时的预期文本，如：登录成功"
+            />
+            <p class="field-hint">传统执行时检查界面是否包含此文本</p>
+          </div>
+          <div class="assertion-field-block">
+            <label>AI 断言</label>
+            <el-input
+              v-model="assertionEditForm.ai_assertion"
+              type="textarea"
+              :rows="5"
+              placeholder="自然语言描述；支持 @api(path)、@txt(url)、@markdown(url)、@docs(url)、@pdf(url)"
+            />
+            <div class="field-hint">
+              <p>AI 执行时根据此描述与界面内容判断是否通过。</p>
+              <p class="hint-tools">
+                <span class="hint-label">支持的 @ 引用工具：</span>
+                <code>@api(path)</code> <code>@txt(url)</code> <code>@markdown(url)</code> <code>@docs(url)</code> <code>@pdf(url)</code>
+              </p>
+              <p class="hint-example">示例：检查接口@api(/api/user)返回的用户名是否显示在界面上</p>
+            </div>
+          </div>
+        </div>
+        <template #footer>
+          <el-button @click="assertionDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="confirmAssertionEdit">确定</el-button>
+        </template>
       </el-dialog>
     </div>
   </div>
@@ -508,6 +556,30 @@ function showStepDetail(step) {
   stepDetailData.value = step
   stepDetailVisible.value = true
 }
+
+// 断言编辑
+const assertionDialogVisible = ref(false)
+const assertionEditIndex = ref(0)
+const assertionEditForm = ref({ assertion: '', ai_assertion: '' })
+
+function openAssertionDialog(step, index) {
+  assertionEditIndex.value = index
+  assertionEditForm.value = {
+    assertion: step.assertion || '',
+    ai_assertion: step.ai_assertion || '',
+  }
+  assertionDialogVisible.value = true
+}
+
+function confirmAssertionEdit() {
+  const index = assertionEditIndex.value
+  if (index >= 0 && index < steps.value.length) {
+    steps.value[index].assertion = assertionEditForm.value.assertion || null
+    steps.value[index].ai_assertion = assertionEditForm.value.ai_assertion || null
+  }
+  assertionDialogVisible.value = false
+  ElMessage.success('断言已更新')
+}
 </script>
 
 <style scoped>
@@ -517,7 +589,7 @@ function showStepDetail(step) {
 
 /* 步骤列表表格布局 */
 .steps-list { list-style: none; padding: 0; margin: 0 0 16px 0; }
-.step-header, .step-row { display: grid; grid-template-columns: 40px 90px 1fr 100px 60px 180px; align-items: center; gap: 8px; padding: 10px 8px; }
+.step-header, .step-row { display: grid; grid-template-columns: 40px 100px 1fr 110px 70px 180px 160px; align-items: center; gap: 10px; padding: 10px 12px; }
 .step-header { background: var(--el-fill-color-light); font-weight: 600; font-size: 13px; color: var(--el-text-color-regular); border-radius: 4px 4px 0 0; }
 .step-row { border-bottom: 1px solid var(--el-border-color-lighter); }
 .step-row:hover { background: var(--el-fill-color-lighter); }
@@ -557,4 +629,36 @@ function showStepDetail(step) {
 .step-detail .detail-section h4 { margin: 0 0 8px 0; font-size: 14px; color: var(--el-text-color-primary); border-bottom: 1px solid var(--el-border-color-lighter); padding-bottom: 4px; }
 .step-detail .detail-section p { margin: 4px 0; font-size: 13px; color: var(--el-text-color-secondary); }
 .step-detail .detail-section p strong { color: var(--el-text-color-primary); min-width: 80px; display: inline-block; }
+
+/* 断言标签样式 */
+.col-assertion { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.assert-tag { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+.assert-tag.traditional { background: var(--el-fill-color); color: var(--el-text-color-secondary); }
+.assert-tag.ai { background: #f5f3ff; color: #6d28d9; }
+.assert-edit-btn { margin-left: 4px; }
+
+/* 断言编辑对话框 */
+.assertion-dialog-content { display: flex; flex-direction: column; gap: 18px; }
+.assertion-field-block label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 500; color: var(--el-text-color-primary); }
+.assertion-field-block .field-hint { margin-top: 6px; font-size: 12px; color: var(--el-text-color-secondary); }
+.assertion-field-block .field-hint p { margin: 0 0 4px; }
+.assertion-field-block .hint-tools { margin-top: 6px; }
+.assertion-field-block .hint-label { font-weight: 500; }
+.assertion-field-block .hint-tools code { 
+  display: inline-block; 
+  padding: 2px 6px; 
+  margin: 2px; 
+  background: var(--el-fill-color-light); 
+  border-radius: 4px; 
+  font-size: 11px; 
+  color: var(--el-color-primary); 
+}
+.assertion-field-block .hint-example { 
+  margin-top: 6px; 
+  padding: 6px 10px; 
+  background: var(--el-fill-color-lighter); 
+  border-radius: 4px; 
+  font-size: 11px; 
+  color: var(--el-text-color-secondary);
+}
 </style>

@@ -132,7 +132,7 @@ export function downloadReport(html, filename) {
  * @param {Array} opts.items - [{ testcase_name, status, execution_id, start_time, end_time, error_message }]
  */
 export function buildQtReportHtml(opts) {
-  const { title = 'Qt批量执行报告', projectName = '', items = [] } = opts
+  const { title = 'Qt批量执行报告', projectName = '', items = [], executionMode = 'traditional' } = opts
   const total = items.length
   const passed = items.filter((i) => i.status === 'passed').length
   const failed = items.filter((i) => i.status === 'failed').length
@@ -140,6 +140,7 @@ export function buildQtReportHtml(opts) {
   const now = new Date()
   const dateStr = formatDateTime(now)
   const baseUrl = typeof window !== 'undefined' ? window.location.origin + (import.meta.env.BASE_URL || '/').replace(/\/$/, '') : ''
+  const modeText = executionMode === 'ai' ? 'AI执行' : '传统执行'
 
   const statusText = (s) => ({ passed: '通过', failed: '失败', running: '运行中', pending: '等待', cancelled: '已取消' }[s] || s || '—')
   const fmt = (t) => formatDateTime(t)
@@ -172,6 +173,9 @@ export function buildQtReportHtml(opts) {
     .header { padding: 24px 28px; background: linear-gradient(135deg, #1e3a5f 0%, #2d5a87 100%); color: #f8fafc; }
     .header h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
     .header .meta { font-size: 13px; opacity: .85; }
+    .header .mode-tag { display: inline-block; padding: 2px 10px; border-radius: 4px; font-size: 12px; font-weight: 500; margin-left: 8px; }
+    .header .mode-tag.ai { background: #a855f7; color: #fff; }
+    .header .mode-tag.traditional { background: rgba(255,255,255,0.2); color: #fff; }
     .summary { display: flex; gap: 20px; padding: 20px 28px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
     .summary-item { padding: 12px 20px; background: #fff; border-radius: 8px; border: 1px solid #e2e8f0; min-width: 100px; }
     .summary-item .num { font-size: 24px; font-weight: 700; }
@@ -197,7 +201,7 @@ export function buildQtReportHtml(opts) {
 <body>
   <div class="container">
     <div class="header">
-      <h1>${escapeHtml(title)}</h1>
+      <h1>${escapeHtml(title)}<span class="mode-tag ${executionMode === 'ai' ? 'ai' : 'traditional'}">${modeText}</span></h1>
       <div class="meta">${projectName ? `项目：${escapeHtml(projectName)} · ` : ''}生成时间：${dateStr}</div>
     </div>
     <div class="summary">

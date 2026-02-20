@@ -43,6 +43,8 @@ def _serialize(p):
         "app_args": (p.app_args or "").strip() or None,
         "working_dir": (p.working_dir or "").strip() or None,
         "description": (p.description or "").strip() or None,
+        "openai_base_url": p.openai_base_url,
+        "api_key_configured": p.api_key_configured,
         "created_at": p.created_at.isoformat() if p.created_at else None,
     }
 
@@ -70,7 +72,10 @@ class QtProjectList(Resource):
             app_args=(data.get("app_args") or "").strip() or None,
             working_dir=(data.get("working_dir") or "").strip() or None,
             description=(data.get("description") or "").strip() or None,
+            openai_base_url=(data.get("openai_base_url") or "").strip() or None,
         )
+        if data.get("api_key"):
+            proj.api_key = data.get("api_key")
         db.session.add(proj)
         db.session.commit()
         return api_success(_serialize(proj)), 201
@@ -101,6 +106,10 @@ class QtProjectDetail(Resource):
             proj.working_dir = (data.get("working_dir") or "").strip() or None
         if "description" in data:
             proj.description = (data.get("description") or "").strip() or None
+        if "openai_base_url" in data:
+            proj.openai_base_url = (data.get("openai_base_url") or "").strip() or None
+        if "api_key" in data and data.get("api_key"):
+            proj.api_key = data.get("api_key")
         db.session.commit()
         return api_success(_serialize(proj))
 

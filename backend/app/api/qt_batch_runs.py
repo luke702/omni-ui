@@ -44,6 +44,7 @@ class QtBatchRunList(Resource):
         project_id = data.get("qt_project_id")
         project_name = data.get("project_name", "")
         strategy = data.get("strategy", "stop")
+        execution_mode = data.get("execution_mode", "traditional")  # traditional | ai
         
         if not project_id:
             return api_error("qt_project_id required"), 400
@@ -58,6 +59,7 @@ class QtBatchRunList(Resource):
             qt_project_id=project_id,
             project_name=project_name,
             strategy=strategy,
+            execution_mode=execution_mode,
             status="running",
         )
         db.session.add(run)

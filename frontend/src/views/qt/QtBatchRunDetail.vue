@@ -23,6 +23,12 @@
             <span class="label">项目</span>
             <span class="value">{{ detailData.project_name || '—' }}</span>
           </div>
+          <div class="mode-info">
+            <span class="label">执行类型</span>
+            <span :class="['mode-badge', detailData.execution_mode === 'ai' ? 'mode-ai' : 'mode-traditional']">
+              {{ detailData.execution_mode === 'ai' ? 'AI执行' : '传统执行' }}
+            </span>
+          </div>
           <div class="time-info">
             <span class="label">生成时间</span>
             <span class="value">{{ formatTime(detailData.created_at) }}</span>
@@ -171,6 +177,7 @@ function exportReport() {
   const html = buildQtReportHtml({
     title: 'Qt批量执行报告',
     projectName: detailData.value.project_name,
+    executionMode: detailData.value.execution_mode || 'traditional',
     items,
   })
   
@@ -228,7 +235,8 @@ function exportReport() {
 }
 
 .project-info .label,
-.time-info .label {
+.time-info .label,
+.mode-info .label {
   font-size: 12px;
   opacity: 0.7;
   display: block;
@@ -239,6 +247,24 @@ function exportReport() {
 .time-info .value {
   font-size: 16px;
   font-weight: 600;
+}
+
+.mode-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mode-traditional {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+.mode-ai {
+  background: #a855f7;
+  color: #fff;
 }
 
 .summary-stats {

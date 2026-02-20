@@ -13,6 +13,7 @@ class QtExecutionRecord(db.Model):
     qt_testcase_id = db.Column(db.UUID(as_uuid=True), db.ForeignKey("qt_test_cases.id", ondelete="CASCADE"), nullable=False)
     status = db.Column(db.String(20), nullable=False, default="pending")
     runner_id = db.Column(db.String(100))
+    execution_mode = db.Column(db.String(20), default="traditional")  # traditional | ai
     start_time = db.Column(db.DateTime)
     end_time = db.Column(db.DateTime)
     error_message = db.Column(db.Text)

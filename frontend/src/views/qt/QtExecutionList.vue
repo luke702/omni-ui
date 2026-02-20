@@ -19,6 +19,13 @@
             <span :class="['status-badge', 'status-' + (row.status || '')]">{{ statusText(row.status) }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="执行模式" width="100">
+          <template #default="{ row }">
+            <span :class="['mode-badge', row.execution_mode === 'ai' ? 'mode-ai' : 'mode-traditional']">
+              {{ row.execution_mode === 'ai' ? 'AI执行' : '传统执行' }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column label="开始时间" width="180">
           <template #default="{ row }">
             {{ formatTime(row.start_time) }}
@@ -107,6 +114,9 @@ function formatTime(t) {
 .status-badge.status-failed { background: var(--danger-bg); color: var(--danger); }
 .status-badge.status-running { background: var(--warning-bg); color: var(--warning); }
 .status-badge.status-pending, .status-badge.status-cancelled { background: var(--hover-bg); color: var(--text-secondary); }
+.mode-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+.mode-traditional { background: var(--el-fill-color); color: var(--el-text-color-secondary); }
+.mode-ai { background: #f5f3ff; color: #6d28d9; }
 .empty-state { padding: 48px; text-align: center; }
 .empty-text { margin: 0; font-size: 14px; color: var(--text-secondary); }
 </style>

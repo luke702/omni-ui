@@ -51,6 +51,13 @@ try:
 except ImportError:
     ASSERTION_AVAILABLE = False
 
+# 导入AI断言评估模块
+try:
+    from qt_ai_evaluator import run_qt_assertion_evaluation
+    AI_ASSERTION_AVAILABLE = True
+except ImportError:
+    AI_ASSERTION_AVAILABLE = False
+
 
 def _load_env():
     """加载环境变量"""
@@ -305,13 +312,82 @@ def _check_window_alive(app, log):
     return False
 
 
-def _execute_step(app, step, log):
-    """执行单个步骤"""
+def _run_ai_assertion(app, step, log, ai_config, project=None):
+    """执行AI断言评估
+    
+    Args:
+        app: pywinauto Application对象
+        step: 步骤数据
+        log: 日志函数
+        ai_config: AI配置 {openai_base_url, api_key}
+        project: 项目信息字典（用于解析相对URL）
+    
+    Returns:
+        bool: 断言是否通过
+    """
+    ai_assertion = step.get("ai_assertion", "").strip()
+    if not ai_assertion:
+        log("WARN", "AI断言为空，跳过评估")
+        return True
+    
+    if not AI_ASSERTION_AVAILABLE:
+        log("ERROR", "AI断言模块未安装，无法执行AI断言。请确保qt_ai_evaluator.py可用")
+        return False
+    
+    # 检查AI配置
+    if not ai_config:
+        log("ERROR", "AI配置为空，无法执行AI断言")
+        return False
+    
+    openai_url = ai_config.get("openai_base_url")
+    api_key = ai_config.get("api_key")
+    log("DEBUG", f"AI断言配置检查: base_url={openai_url}, api_key已配置={bool(api_key)}")
+    
+    if not api_key:
+        log("ERROR", "AI API Key未配置，无法执行AI断言")
+        return False
+    
+    log("INFO", f"执行AI断言评估: {ai_assertion[:60]}...")
+    
+    try:
+        result = run_qt_assertion_evaluation(
+            app=app,
+            assertion_text=ai_assertion,
+            log_func=log,
+            capture_screenshot=_capture_screenshot,
+            openai_base_url=openai_url,
+            api_key=api_key,
+            project=project,
+        )
+        
+        if result.get("passed"):
+            log("INFO", f"AI断言通过: {result.get('message', '')}")
+            return True
+        else:
+            log("ERROR", f"AI断言失败: {result.get('message', '')}")
+            return False
+    except Exception as e:
+        import traceback
+        log("ERROR", f"AI断言评估异常: {e}\n{traceback.format_exc()}")
+        return False
+
+
+def _execute_step(app, step, log, is_ai_mode=False, ai_config=None, project=None):
+    """执行单个步骤
+    
+    Args:
+        app: pywinauto Application对象
+        step: 步骤数据
+        log: 日志函数
+        is_ai_mode: 是否为AI执行模式
+        ai_config: AI配置 {openai_base_url, api_key}
+        project: 项目信息字典（用于解析相对URL）
+    """
     action = step.get("action", "").strip()
     value = step.get("value", "")
     delay = step.get("delay_before_ms", 0) or 0
     
-    log("DEBUG", f"action={action}, value={repr(value)[:30]}")
+    log("DEBUG", f"action={action}, value={repr(value)[:30]}, is_ai_mode={is_ai_mode}")
     
     # 执行前检查窗口是否存在
     if not _check_window_alive(app, log):
@@ -348,6 +424,11 @@ def _execute_step(app, step, log):
                 return False
             
             log("INFO", f"点击完成: {coords}")
+            
+            # AI模式：执行AI断言评估
+            if is_ai_mode and step.get("ai_assertion"):
+                return _run_ai_assertion(app, step, log, ai_config, project)
+            
             return True
         
         elif action == "fill":
@@ -371,6 +452,11 @@ def _execute_step(app, step, log):
                 return False
             
             log("INFO", f"输入完成: {str(value)[:50]}")
+            
+            # AI模式：执行AI断言评估
+            if is_ai_mode and step.get("ai_assertion"):
+                return _run_ai_assertion(app, step, log, ai_config, project)
+            
             return True
         
         elif action == "assert_visible":
@@ -536,6 +622,15 @@ def _run_task(task):
     app_path = (project.get("app_path") or "").strip()
     work_dir = (project.get("working_dir") or "").strip()
     
+    # AI执行模式
+    is_ai_mode = task.get("execution_mode") == "ai"
+    ai_config = None
+    if is_ai_mode:
+        ai_config = {
+            "openai_base_url": project.get("openai_base_url") or None,
+            "api_key": project.get("api_key") or None,
+        }
+    
     logs = []
     screenshots = []
     video_path = None
@@ -556,7 +651,9 @@ def _run_task(task):
             last_report_time = time.time()
     
     log("INFO", f"开始执行任务: execution_id={execution_id}")
-    log("DEBUG", f"app_path={app_path}, steps={len(steps)}")
+    log("DEBUG", f"app_path={app_path}, steps={len(steps)}, is_ai_mode={is_ai_mode}")
+    if is_ai_mode:
+        log("DEBUG", f"AI配置: base_url={ai_config.get('openai_base_url') if ai_config else None}, api_key已配置={bool(ai_config.get('api_key')) if ai_config else False}")
     # 注意：状态已由API层在返回任务时设置为running
     
     app = None
@@ -618,8 +715,10 @@ def _run_task(task):
                 for i, step in enumerate(steps):
                     step_num = i + 1
                     log("INFO", f"步骤 {step_num}: {step.get('action', '')}")
+                    if is_ai_mode and step.get("ai_assertion"):
+                        log("DEBUG", f"步骤 {step_num} 有AI断言: {step.get('ai_assertion', '')[:50]}...")
                     
-                    success = _execute_step(app, step, log)
+                    success = _execute_step(app, step, log, is_ai_mode=is_ai_mode, ai_config=ai_config, project=project)
                     
                     # 截图
                     img = _capture_screenshot()

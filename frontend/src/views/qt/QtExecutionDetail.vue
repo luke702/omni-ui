@@ -9,6 +9,7 @@
           {{ statusLabel(record.status) }}
           <span v-if="isRunning" class="pulse"> · 执行中</span>
         </span>
+        <span v-if="record?.execution_mode === 'ai'" class="mode-badge mode-ai">AI执行</span>
       </div>
     </div>
     <div class="card detail-card">
@@ -384,6 +385,9 @@ watch(logs, (n) => {
 .status-badge.status-cancelled { background: var(--hover-bg); color: var(--text-secondary); }
 .status-badge .pulse { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.7; } }
+
+.mode-badge { display: inline-block; padding: 4px 10px; border-radius: 4px; font-size: 12px; font-weight: 500; margin-left: 8px; }
+.mode-ai { background: #f5f3ff; color: #6d28d9; }
 
 .detail-card {
   padding: 28px;

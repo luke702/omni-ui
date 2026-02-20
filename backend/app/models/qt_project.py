@@ -1,8 +1,9 @@
-"""Qt project model: app_path, app_args, working_dir."""
+"""Qt project model: app_path, app_args, working_dir, AI config."""
 import uuid
 from datetime import datetime
 
 from app.extensions import db
+from app.utils.crypto import encrypt_password, decrypt_password
 
 
 class QtProject(db.Model):
@@ -15,6 +16,9 @@ class QtProject(db.Model):
     app_args = db.Column(db.String(500))
     working_dir = db.Column(db.String(500))
     description = db.Column(db.Text)
+    openai_base_url = db.Column(db.String(500))
+    _api_key = db.Column("api_key", db.Text)
+    api_key_configured = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
 
     test_cases = db.relationship(
@@ -31,3 +35,33 @@ class QtProject(db.Model):
         cascade="all, delete-orphan",
         foreign_keys="QtRecordingSession.qt_project_id",
     )
+
+    @property
+    def api_key(self):
+        """解密返回API Key"""
+        if not self._api_key:
+            return None
+        return decrypt_password(self._api_key)
+
+    @api_key.setter
+    def api_key(self, value):
+        """加密存储API Key"""
+        if value:
+            self._api_key = encrypt_password(value)
+            self.api_key_configured = True
+        else:
+            self._api_key = None
+            self.api_key_configured = False
+
+    def to_dict(self):
+        return {
+            "id": str(self.id),
+            "name": self.name,
+            "app_path": self.app_path,
+            "app_args": self.app_args,
+            "working_dir": self.working_dir,
+            "description": self.description,
+            "openai_base_url": self.openai_base_url,
+            "api_key_configured": self.api_key_configured,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }

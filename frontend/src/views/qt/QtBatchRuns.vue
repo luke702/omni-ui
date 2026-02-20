@@ -18,6 +18,13 @@
             {{ row.strategy === 'stop' ? '错误终止' : '跳过错误' }}
           </template>
         </el-table-column>
+        <el-table-column label="执行类型" width="100">
+          <template #default="{ row }">
+            <span :class="['mode-badge', row.execution_mode === 'ai' ? 'mode-ai' : 'mode-traditional']">
+              {{ row.execution_mode === 'ai' ? 'AI执行' : '传统执行' }}
+            </span>
+          </template>
+        </el-table-column>
         <el-table-column label="结果" width="120">
           <template #default="{ row }">
             <span class="result-count">
@@ -118,6 +125,10 @@ function formatTime(t) {
 .status-badge.status-running { background: var(--el-color-warning-light-8); color: var(--el-color-warning); }
 .status-badge.status-completed { background: var(--el-color-success-light-8); color: var(--el-color-success); }
 .status-badge.status-cancelled { background: var(--el-fill-color-light); color: var(--el-text-color-secondary); }
+
+.mode-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+.mode-traditional { background: var(--el-fill-color); color: var(--el-text-color-secondary); }
+.mode-ai { background: #f5f3ff; color: #6d28d9; }
 
 .result-count { font-size: 12px; }
 .result-count .passed { color: var(--el-color-success); }

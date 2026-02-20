@@ -35,6 +35,9 @@ def create_app(config_name: str | None = None) -> Flask:
         # 启动时自动执行 sql/ 下未应用过的脚本，保持表结构与代码同步
         from app.db_sql import run_sql_migrations
         run_sql_migrations(app)
+        
+        # 启动时清理qt_runner残留状态，避免执行旧请求
+        _cleanup_qt_runner_state(app)
     jwt.init_app(app)
 
     # JWT 错误处理器 - 统一返回 401 状态码
@@ -105,3 +108,38 @@ def create_app(config_name: str | None = None) -> Flask:
         return send_from_directory(_qt_screenshot_dir, path)
 
     return app
+
+
+def _cleanup_qt_runner_state(app):
+    """
+    项目启动时清理qt_runner残留状态：
+    1. 删除.qt_runner.pid文件，避免误判runner进程状态
+    2. 将所有pending状态的Qt执行记录标记为cancelled
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    # 1. 删除PID文件
+    pid_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".qt_runner.pid")
+    try:
+        if os.path.isfile(pid_file):
+            os.remove(pid_file)
+            logger.info("[启动清理] 已删除.qt_runner.pid文件")
+    except Exception as e:
+        logger.warning(f"[启动清理] 删除.qt_runner.pid失败: {e}")
+    
+    # 2. 取消所有pending状态的Qt执行记录（调用时已在app_context内）
+    try:
+        from app.models import QtExecutionRecord
+        from app.extensions import db
+        
+        pending_count = QtExecutionRecord.query.filter_by(status="pending").count()
+        if pending_count > 0:
+            QtExecutionRecord.query.filter_by(status="pending").update({
+                "status": "cancelled",
+                "error_message": "服务重启，自动取消未执行的请求"
+            })
+            db.session.commit()
+            logger.info(f"[启动清理] 已取消 {pending_count} 个pending状态的Qt执行记录")
+    except Exception as e:
+        logger.warning(f"[启动清理] 清理pending执行记录失败: {e}")

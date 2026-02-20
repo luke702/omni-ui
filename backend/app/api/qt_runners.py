@@ -167,8 +167,10 @@ class QtRunnerTasks(Resource):
             
             tc = db.session.get(QtTestCase, rec.qt_testcase_id)
             proj = db.session.get(QtProject, tc.qt_project_id) if tc else None
-            out.append({
+            
+            task_data = {
                 "execution_id": str(rec.id),
+                "execution_mode": rec.execution_mode or "traditional",  # 添加执行模式
                 "testcase": {
                     "id": str(tc.id),
                     "name": tc.name,
@@ -180,7 +182,14 @@ class QtRunnerTasks(Resource):
                     "app_args": proj.app_args or None,
                     "working_dir": proj.working_dir or None,
                 } if proj else None,
-            })
+            }
+            
+            # AI模式时添加AI配置
+            if rec.execution_mode == "ai" and proj:
+                task_data["project"]["openai_base_url"] = proj.openai_base_url or None
+                task_data["project"]["api_key"] = proj.api_key  # 通过属性访问会自动解密
+            
+            out.append(task_data)
         return api_success(out)
 
 
@@ -202,8 +211,23 @@ class QtRunnerExecutionLogs(Resource):
         logs = data.get("logs")
         if not isinstance(logs, list):
             return api_error("logs array required"), 400
+        
+        # 获取已存在的日志seq，用于去重
+        existing_seqs = set(
+            r[0] for r in 
+            QtExecutionLog.query.filter_by(qt_execution_id=rec.id)
+            .with_entities(QtExecutionLog.seq)
+            .all()
+        )
+        
+        added_count = 0
         for item in logs:
             seq = item.get("seq", 0)
+            
+            # 去重：跳过已存在的seq
+            if seq in existing_seqs:
+                continue
+            
             level = (item.get("level") or "INFO").strip()[:20]
             message = (item.get("message") or " ")[:10000]
             tool = (item.get("tool") or "").strip()[:100] or None
@@ -225,8 +249,10 @@ class QtRunnerExecutionLogs(Resource):
                 timestamp=ts,
             )
             db.session.add(entry)
+            existing_seqs.add(seq)  # 添加到已存在集合
+            added_count += 1
         db.session.commit()
-        return api_success({"count": len(logs)})
+        return api_success({"count": added_count})
 
 
 @ns.route("/executions/<string:execution_id>/screenshots")

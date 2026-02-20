@@ -46,6 +46,10 @@ export function executeQtTestCase(id) {
   return request.post(`/qt/testcases/${id}/execute`)
 }
 
+export function executeQtTestCaseAI(id) {
+  return request.post(`/qt/testcases/${id}/execute-ai`)
+}
+
 /** Qt 录制 */
 export function createQtRecordingSession(qt_project_id) {
   return request.post('/qt/recording/sessions', { qt_project_id })
