@@ -78,6 +78,12 @@ def _ensure_runner_started():
                 pid = f.read().strip()
             if _is_runner_process_alive(pid):
                 return False, "Runner 已在运行"
+            else:
+                # 进程不存在，删除过期的 pid 文件
+                try:
+                    os.remove(pid_file)
+                except Exception:
+                    pass
     except Exception:
         pass
     env = os.environ.copy()
