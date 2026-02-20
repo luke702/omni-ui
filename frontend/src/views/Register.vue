@@ -213,7 +213,7 @@ async function onSubmit() {
   color: var(--text-secondary);
   text-align: center;
   line-height: 1.6;
-  max-width: 300px;
+  max-width: 310px;
   animation: slogan-enter 0.5s ease-out 0.25s both;
 }
 @keyframes cover-enter {

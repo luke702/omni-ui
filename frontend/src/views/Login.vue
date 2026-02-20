@@ -12,7 +12,7 @@
       </div>
       <div class="auth-right">
         <div class="auth-card">
-          <router-link to="/projects" class="auth-logo-link">
+          <router-link to="/login" class="auth-logo-link">
             <img src="/logo.svg" alt="omniUI" class="auth-logo" />
           </router-link>
           <h1 class="auth-title">欢迎回来</h1>
@@ -217,7 +217,7 @@ async function onSubmit() {
   color: var(--text-secondary);
   text-align: center;
   line-height: 1.6;
-  max-width: 300px;
+  max-width: 310px;
   animation: slogan-enter 0.5s ease-out 0.25s both;
 }
 @keyframes cover-enter {
