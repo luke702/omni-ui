@@ -69,9 +69,17 @@ def _ocr_recognize(image):
     
     try:
         if ocr_type == 'paddle':
-            result = engine.ocr(image, cls=True)
+            # PaddleOCR需要numpy array
+            import numpy as np
+            if hasattr(image, 'convert'):  # PIL Image
+                img_array = np.array(image)
+            else:
+                img_array = image
+            result = engine.ocr(img_array, cls=True)
+            print(f"[OCR] PaddleOCR result: {result}")
             if result and result[0]:
-                return ' '.join([line[1][0] for line in result[0] if line]), None
+                texts = [line[1][0] for line in result[0] if line]
+                return ' '.join(texts), None
             return "", None
         elif ocr_type == 'easy':
             result = engine.readtext(image)
@@ -81,6 +89,7 @@ def _ocr_recognize(image):
         elif ocr_type == 'tesseract':
             return engine.image_to_string(image, lang='chi_sim+eng').strip(), None
     except Exception as e:
+        print(f"[OCR] Error: {e}")
         return None, str(e)
     return None, "未知OCR类型"
 
@@ -210,7 +219,7 @@ class QtAssertion:
     
     # ==================== 文本断言 ====================
     
-    def assert_text(self, coords, expected, mode="equals", region_expand=50, timeout_ms=5000, retry_count=3) -> QtAssertionResult:
+    def assert_text(self, coords, expected, mode="equals", region_expand=100, timeout_ms=5000, retry_count=3, rect=None) -> QtAssertionResult:
         """
         断言文本内容（使用OCR）
         
@@ -218,30 +227,60 @@ class QtAssertion:
             coords: 目标坐标
             expected: 期望文本
             mode: equals/contains/match/startswith/endswith
-            region_expand: 坐标周围扩展像素
+            region_expand: 坐标周围扩展像素（rect为空时使用）
+            rect: 元素矩形区域 [x, y, width, height]，优先使用
         """
-        if not TESSERACT_AVAILABLE:
-            return QtAssertionResult(False, "assert_text", expected, None, "pytesseract未安装，无法进行OCR")
+        if not PIL_AVAILABLE:
+            return QtAssertionResult(False, "assert_text", expected, None, "PIL不可用")
         
-        if not coords or len(coords) < 2:
-            return QtAssertionResult(False, "assert_text", expected, None, "坐标无效")
+        # 优先使用rect作为截图区域
+        # rect格式: [left, top, right, bottom] (Windows RECT格式)
+        if rect and len(rect) >= 4:
+            bbox = (int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3]))
+            self.log("DEBUG", f"assert_text: 使用rect截图区域 bbox={bbox}, rect={rect}")
+        elif coords and len(coords) >= 2:
+            # 使用坐标点扩展
+            x, y = int(coords[0]), int(coords[1])
+            bbox = (x - region_expand, y - region_expand, x + region_expand, y + region_expand)
+            self.log("DEBUG", f"assert_text: 使用坐标扩展区域 bbox={bbox}")
+        else:
+            return QtAssertionResult(False, "assert_text", expected, None, "坐标和rect都无效")
         
-        x, y = int(coords[0]), int(coords[1])
-        bbox = (x - region_expand, y - region_expand//2, x + region_expand, y + region_expand//2)
+        self.log("DEBUG", f"assert_text: 期望文本='{expected}', 模式={mode}")
         
         last_text = ""
+        last_error = None
         for attempt in range(retry_count):
             try:
                 img = ImageGrab.grab(bbox)
-                # OCR识别（支持中英文）
-                text = pytesseract.image_to_string(img, lang='chi_sim+eng').strip()
-                last_text = text
+                # 保存截图用于调试
+                try:
+                    import os
+                    debug_dir = os.path.join(os.path.dirname(__file__), '..', 'static', 'qt_executions', 'debug')
+                    os.makedirs(debug_dir, exist_ok=True)
+                    debug_path = os.path.join(debug_dir, f'ocr_debug_{attempt}.png')
+                    img.save(debug_path)
+                    self.log("DEBUG", f"OCR截图已保存: {debug_path}")
+                except Exception as e:
+                    self.log("DEBUG", f"保存截图失败: {e}")
+                
+                # 使用OCR识别
+                text, err = _ocr_recognize(img)
+                if err:
+                    last_error = err
+                    self.log("WARN", f"OCR识别失败: {err}")
+                    if attempt < retry_count - 1:
+                        time.sleep(timeout_ms / 1000 / retry_count)
+                    continue
+                
+                last_text = text or ""
+                self.log("DEBUG", f"assert_text: OCR识别结果 '{last_text}'")
                 
                 # 根据模式匹配
                 matched = self._match_text(text, expected, mode)
                 
                 if matched:
-                    self.log("DEBUG", f"assert_text: OCR识别到 '{text}'，匹配成功")
+                    self.log("DEBUG", f"assert_text: 匹配成功")
                     return QtAssertionResult(True, "assert_text", expected, text, f"文本匹配成功: '{text}'")
                 
                 if attempt < retry_count - 1:
@@ -249,9 +288,12 @@ class QtAssertion:
                     
             except Exception as e:
                 self.log("WARN", f"assert_text OCR尝试 {attempt+1} 失败: {e}")
+                last_error = str(e)
                 if attempt < retry_count - 1:
                     time.sleep(timeout_ms / 1000 / retry_count)
         
+        if last_error:
+            return QtAssertionResult(False, "assert_text", expected, last_text, f"OCR识别失败: {last_error}")
         return QtAssertionResult(False, "assert_text", expected, last_text, f"文本不匹配，识别到: '{last_text}'")
     
     def assert_text_ocr_region(self, region, expected, mode="contains") -> QtAssertionResult:
@@ -263,12 +305,16 @@ class QtAssertion:
             expected: 期望文本
             mode: equals/contains/match
         """
-        if not TESSERACT_AVAILABLE:
-            return QtAssertionResult(False, "assert_text_ocr_region", expected, None, "pytesseract未安装")
+        if not PIL_AVAILABLE:
+            return QtAssertionResult(False, "assert_text_ocr_region", expected, None, "PIL不可用")
         
         try:
             img = ImageGrab.grab(region)
-            text = pytesseract.image_to_string(img, lang='chi_sim+eng').strip()
+            text, err = _ocr_recognize(img)
+            if err:
+                return QtAssertionResult(False, "assert_text_ocr_region", expected, None, err)
+            
+            text = text or ""
             
             matched = self._match_text(text, expected, mode)
             if matched:

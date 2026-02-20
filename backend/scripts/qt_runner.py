@@ -402,9 +402,14 @@ def _execute_step(app, step, log):
             expected_text = step.get("value") or step.get("assertion", "")
             mode = step.get("mode", "contains")
             
+            # 获取元素的rect区域用于OCR截图
+            sel = step.get("selector_qt") or {}
+            val = sel.get("value") or {}
+            rect = val.get("rect")
+            
             if coords and expected_text and ASSERTION_AVAILABLE:
                 assertion_tool = QtAssertion(app, log, _capture_screenshot)
-                result = assertion_tool.assert_text(coords, expected_text, mode)
+                result = assertion_tool.assert_text(coords, expected_text, mode, rect=rect)
                 if result.success:
                     log("INFO", f"断言通过: 文本匹配 '{expected_text}'")
                     return True

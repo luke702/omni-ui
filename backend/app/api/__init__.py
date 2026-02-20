@@ -15,6 +15,7 @@ from app.api.qt_testcases import ns as qt_testcases_ns
 from app.api.qt_recording import ns as qt_recording_ns
 from app.api.qt_executions import ns as qt_executions_ns
 from app.api.qt_runners import ns as qt_runners_ns
+from app.api.qt_batch_runs import ns as qt_batch_runs_ns
 
 api_blueprint = Blueprint("api", __name__)
 api = Api(api_blueprint, version="1.0", title="OmniUI Recorder API", doc="/")
@@ -32,3 +33,4 @@ api.add_namespace(qt_testcases_ns, path="/qt/testcases")
 api.add_namespace(qt_recording_ns, path="/qt/recording")
 api.add_namespace(qt_executions_ns, path="/qt/executions")
 api.add_namespace(qt_runners_ns, path="/qt/runners")
+api.add_namespace(qt_batch_runs_ns, path="/qt/batch-runs")

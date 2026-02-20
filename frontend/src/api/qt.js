@@ -89,3 +89,20 @@ export function getQtExecution(id) {
 export function getQtExecutionLogs(id) {
   return request.get(`/qt/executions/${id}/logs`)
 }
+
+/** Qt批量执行 */
+export function getQtBatchRuns(params) {
+  return request.get('/qt/batch-runs', { params })
+}
+
+export function createQtBatchRun(data) {
+  return request.post('/qt/batch-runs', data)
+}
+
+export function getQtBatchRun(id) {
+  return request.get(`/qt/batch-runs/${id}`)
+}
+
+export function updateQtBatchRun(id, data) {
+  return request.put(`/qt/batch-runs/${id}`, data)
+}

@@ -1,7 +1,7 @@
 <template>
   <div class="page project-list">
     <div class="page-head">
-      <h1 class="page-title">项目列表</h1>
+      <h1 class="page-title">web项目</h1>
       <el-button type="primary" @click="showDialog()">新建项目</el-button>
     </div>
 

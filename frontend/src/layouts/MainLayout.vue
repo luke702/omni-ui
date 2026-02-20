@@ -6,8 +6,7 @@
           <img src="/logo.svg" alt="omniUI" class="brand-logo" />
         </router-link>
         <nav class="nav">
-          <router-link to="/projects" class="nav-link">项目管理</router-link>
-          <router-link to="/batch-runs" class="nav-link">执行记录</router-link>
+          <router-link to="/projects" class="nav-link">web 自动化</router-link>
           <router-link to="/qt/projects" class="nav-link">Qt 自动化</router-link>
           <div class="nav-divider" />
           <button type="button" class="nav-btn" @click="logout">退出</button>

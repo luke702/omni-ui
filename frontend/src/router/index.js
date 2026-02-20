@@ -24,6 +24,8 @@ const routes = [
   { path: '/qt/projects/:projectId/recording', name: 'QtRecording', component: () => import('@/views/qt/QtRecording.vue'), meta: { requiresAuth: true } },
   { path: '/qt/executions', name: 'QtExecutionList', component: () => import('@/views/qt/QtExecutionList.vue'), meta: { requiresAuth: true } },
   { path: '/qt/executions/:executionId', name: 'QtExecutionDetail', component: () => import('@/views/qt/QtExecutionDetail.vue'), meta: { requiresAuth: true } },
+  { path: '/qt/projects/:projectId/batch-runs', name: 'QtBatchRuns', component: () => import('@/views/qt/QtBatchRuns.vue'), meta: { requiresAuth: true } },
+  { path: '/qt/batch-runs/:batchId', name: 'QtBatchRunDetail', component: () => import('@/views/qt/QtBatchRunDetail.vue'), meta: { requiresAuth: true } },
 ]
 
 const router = createRouter({

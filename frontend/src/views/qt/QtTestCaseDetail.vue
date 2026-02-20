@@ -12,50 +12,73 @@
       <p class="section-title">步骤列表</p>
       <div v-if="!steps.length" class="muted">暂无步骤，请先录制或添加断言。</div>
       <ul v-else class="steps-list">
+        <!-- 表头 -->
+        <li class="step-header">
+          <span class="col-idx">#</span>
+          <span class="col-action">动作</span>
+          <span class="col-content">内容</span>
+          <span class="col-coords">坐标</span>
+          <span class="col-visual">截图</span>
+          <span class="col-actions">操作</span>
+        </li>
         <li v-for="(s, i) in steps" :key="i" class="step-row">
-          <span class="idx">{{ i + 1 }}</span>
-          <span class="act">{{ actionLabel(s.action) }}</span>
-          <span class="content-col" :title="stepContent(s)">"{{ stepContent(s) }}"</span>
-          <!-- 显示坐标信息 -->
-          <span v-if="s.selector_qt?.value?.click_point_screen" class="coords" :title="'点击坐标'">
-            📍{{ s.selector_qt.value.click_point_screen[0] }}, {{ s.selector_qt.value.click_point_screen[1] }}
-          </span>
-          <!-- fill步骤显示输入值 -->
-          <template v-if="s.action === 'fill'">
-            <el-input
-              v-model="s.value"
-              placeholder="未录到输入内容，请在此填写"
-              size="small"
-              class="val-input"
-              clearable
-            />
-            <span v-if="!(s.value != null && String(s.value).trim())" class="val-hint">（回放时将向该输入框填入此处内容）</span>
-          </template>
-          <span v-else-if="s.action === 'assert_text'" class="val">"{{ s.assertion ?? s.value ?? '—' }}"</span>
-          <!-- 显示visual截图模板 -->
-          <img
-            v-if="s.visual?.template"
-            :src="'data:image/png;base64,' + s.visual.template"
-            class="visual-thumb"
-            :title="'点击位置: ' + (s.visual.click_point || '-')"
-            @click="showVisualPreview(s.visual)"
-          />
-          <!-- 操作按钮 -->
-          <el-button type="info" link size="small" @click="showStepDetail(s)">详情</el-button>
-          <el-dropdown trigger="click" class="action-dropdown">
-            <el-button type="primary" link size="small">
-              +断言 <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-            </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item @click="showAddAssertForStep(i, 'assert_visible')">断言-元素可见</el-dropdown-item>
-                <el-dropdown-item @click="showAddAssertForStep(i, 'assert_text')">断言-文本验证</el-dropdown-item>
-                <el-dropdown-item @click="showAddAssertForStep(i, 'assert_window_title')">断言-窗口标题</el-dropdown-item>
-                <el-dropdown-item @click="showAddAssertForStep(i, 'assert_pixel_color')">断言-像素颜色</el-dropdown-item>
-              </el-dropdown-menu>
+          <!-- 序号 -->
+          <span class="col-idx">{{ i + 1 }}</span>
+          
+          <!-- 动作类型 -->
+          <span class="col-action">{{ actionLabel(s.action) }}</span>
+          
+          <!-- 内容/值 -->
+          <span class="col-content">
+            <template v-if="s.action === 'fill'">
+              <el-input v-model="s.value" placeholder="输入内容" size="small" class="val-input" clearable />
             </template>
-          </el-dropdown>
-          <el-button type="danger" link size="small" class="del-btn" @click="removeStep(i)">删除</el-button>
+            <template v-else-if="s.action === 'assert_text' || s.action === 'assert_window_title'">
+              <span class="val-text">"{{ s.assertion ?? s.value ?? '—' }}"</span>
+            </template>
+            <template v-else-if="s.action === 'assert_visible'">
+              <span class="val-text muted">检查元素可见</span>
+            </template>
+            <template v-else>
+              <span class="val-text muted">—</span>
+            </template>
+          </span>
+          
+          <!-- 坐标信息 -->
+          <span class="col-coords">
+            <template v-if="s.selector_qt?.value?.click_point_screen">
+              📍{{ s.selector_qt.value.click_point_screen[0] }}, {{ s.selector_qt.value.click_point_screen[1] }}
+            </template>
+            <template v-else><span class="muted">—</span></template>
+          </span>
+          
+          <!-- 截图缩略图 -->
+          <span class="col-visual">
+            <img
+              v-if="s.visual?.template"
+              :src="'data:image/png;base64,' + s.visual.template"
+              class="visual-thumb"
+              title="点击查看大图"
+              @click="showVisualPreview(s.visual)"
+            />
+            <span v-else class="muted">—</span>
+          </span>
+          
+          <!-- 操作按钮 -->
+          <span class="col-actions">
+            <el-button type="info" link size="small" @click="showStepDetail(s)">详情</el-button>
+            <el-dropdown v-if="!isAssertAction(s.action)" trigger="click">
+              <el-button type="primary" link size="small">+断言</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item @click="showAddAssertForStep(i, 'assert_visible')">元素可见</el-dropdown-item>
+                  <el-dropdown-item @click="showAddAssertForStep(i, 'assert_text')">文本验证</el-dropdown-item>
+                  <el-dropdown-item @click="showAddAssertForStep(i, 'assert_window_title')">窗口标题</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+            <el-button type="danger" link size="small" @click="removeStep(i)">删除</el-button>
+          </span>
         </li>
       </ul>
 
@@ -250,6 +273,12 @@ const colorPreviewStyle = computed(() => {
 function normalizeCaseSteps(data) {
   const raw = data?.steps ?? data?.data?.steps
   return Array.isArray(raw) ? raw.map(s => ({ ...s })) : []
+}
+
+// 判断是否为断言类型的动作
+function isAssertAction(action) {
+  const assertActions = ['assert_visible', 'assert_text', 'assert_window_title', 'assert_pixel_color', 'assert_hidden', 'assert_enabled', 'assert_window_exists']
+  return assertActions.includes(action)
 }
 
 onMounted(async () => {
@@ -485,23 +514,30 @@ function showStepDetail(step) {
 .page-head { align-items: center; gap: 12px; flex-wrap: wrap; }
 .steps-card { padding: 16px; }
 .section-title { font-weight: 600; margin: 0 0 12px 0; }
+
+/* 步骤列表表格布局 */
 .steps-list { list-style: none; padding: 0; margin: 0 0 16px 0; }
-.step-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--el-border-color-lighter); }
-.step-row .idx { min-width: 28px; font-weight: 600; color: var(--text-secondary); }
-.step-row .act { min-width: 72px; }
-.step-row .content-col { min-width: 70px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step-row .sel { flex: 1; font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
-.step-row .val { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
-.step-row .val-input { width: 180px; }
-.step-row .val-hint { font-size: 12px; color: var(--el-text-color-secondary); }
-.step-row .coords { font-size: 12px; color: var(--el-color-primary); background: var(--el-fill-color-light); padding: 2px 6px; border-radius: 4px; }
-.step-row .del-btn { flex-shrink: 0; }
-.step-row .visual-thumb {
-  width: 32px; height: 32px; border-radius: 4px; cursor: pointer;
-  border: 1px solid var(--el-border-color-lighter); object-fit: cover;
-}
-.step-row .visual-thumb:hover { border-color: var(--el-color-primary); }
-.step-row .action-dropdown { flex-shrink: 0; margin-left: 4px; }
+.step-header, .step-row { display: grid; grid-template-columns: 40px 90px 1fr 100px 60px 180px; align-items: center; gap: 8px; padding: 10px 8px; }
+.step-header { background: var(--el-fill-color-light); font-weight: 600; font-size: 13px; color: var(--el-text-color-regular); border-radius: 4px 4px 0 0; }
+.step-row { border-bottom: 1px solid var(--el-border-color-lighter); }
+.step-row:hover { background: var(--el-fill-color-lighter); }
+
+/* 列宽定义 */
+.col-idx { text-align: center; font-weight: 600; color: var(--el-text-color-secondary); }
+.col-action { font-weight: 500; }
+.col-content { overflow: hidden; }
+.col-content .val-input { width: 100%; max-width: 200px; }
+.col-content .val-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-coords { font-size: 12px; color: var(--el-color-primary); text-align: center; }
+.col-visual { text-align: center; }
+.col-actions { text-align: right; white-space: nowrap; }
+
+.muted { color: var(--el-text-color-placeholder); }
+
+/* 截图缩略图 */
+.visual-thumb { width: 32px; height: 32px; border-radius: 4px; cursor: pointer; border: 1px solid var(--el-border-color-lighter); object-fit: cover; vertical-align: middle; }
+.visual-thumb:hover { border-color: var(--el-color-primary); }
+
 .full-width { width: 100%; }
 
 /* 断言配置样式 */

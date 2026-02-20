@@ -15,6 +15,8 @@ from app.models.qt_execution_record import QtExecutionRecord
 from app.models.qt_execution_log import QtExecutionLog
 from app.models.qt_screenshot import QtScreenshot
 from app.models.qt_recording_session import QtRecordingSession
+from app.models.qt_batch_run import QtBatchRun
+from app.models.qt_batch_run_item import QtBatchRunItem
 
 __all__ = [
     "Organization",
@@ -33,4 +35,6 @@ __all__ = [
     "QtExecutionLog",
     "QtScreenshot",
     "QtRecordingSession",
+    "QtBatchRun",
+    "QtBatchRunItem",
 ]

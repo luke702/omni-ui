@@ -2,7 +2,7 @@
   <div class="page testcase-list">
     <div class="page-head">
       <div class="head-left">
-        <router-link v-if="projectId" to="/projects" class="back-btn">← 项目管理</router-link>
+        <router-link v-if="projectId" to="/projects" class="back-btn">← 返回</router-link>
         <h1 class="page-title">{{ projectName ? projectName + ' · 用例' : '测试用例' }}</h1>
       </div>
       <div class="head-actions">

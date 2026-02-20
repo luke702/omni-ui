@@ -2,7 +2,13 @@
   <div class="page qt-execution-list">
     <div class="page-head">
       <button type="button" class="back-btn" @click="goBack">← 返回</button>
-      <h1 class="page-title">Qt 执行记录</h1>
+      <h1 class="page-title">
+        Qt 执行记录
+        <span v-if="filterTestcaseName" class="filter-hint">· {{ filterTestcaseName }}</span>
+      </h1>
+      <div v-if="filterTestcaseId" class="head-actions">
+        <el-button type="primary" link size="small" @click="clearFilter">显示全部</el-button>
+      </div>
     </div>
 
     <div class="card table-card">
@@ -13,8 +19,16 @@
             <span :class="['status-badge', 'status-' + (row.status || '')]">{{ statusText(row.status) }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="start_time" label="开始时间" width="180" />
-        <el-table-column prop="end_time" label="结束时间" width="180" />
+        <el-table-column label="开始时间" width="180">
+          <template #default="{ row }">
+            {{ formatTime(row.start_time) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="结束时间" width="180">
+          <template #default="{ row }">
+            {{ formatTime(row.end_time) }}
+          </template>
+        </el-table-column>
         <el-table-column prop="error_message" label="错误信息" min-width="120" show-overflow-tooltip />
         <el-table-column label="操作" width="100" align="right">
           <template #default="{ row }">
@@ -30,35 +44,61 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { getQtExecutions } from '@/api/qt'
 
+const route = useRoute()
 const router = useRouter()
 const list = ref([])
 
+const filterTestcaseId = computed(() => route.query.qt_testcase_id || '')
+const filterTestcaseName = computed(() => route.query.testcase_name || '')
+
 onMounted(async () => {
-  const res = await getQtExecutions()
-  const raw = res.data?.data ?? res.data ?? []
-  list.value = raw.map((r) => ({
-    ...r,
-    start_time: r.start_time || '—',
-    end_time: r.end_time || '—',
-  }))
+  await loadExecutions()
 })
+
+async function loadExecutions() {
+  const params = filterTestcaseId.value ? { qt_testcase_id: filterTestcaseId.value } : {}
+  const res = await getQtExecutions(params)
+  list.value = res.data?.data ?? res.data ?? []
+}
 
 function goBack() {
   router.back()
+}
+
+function clearFilter() {
+  router.push('/qt/executions')
 }
 
 function statusText(s) {
   const map = { pending: '等待', running: '运行中', passed: '通过', failed: '失败', cancelled: '已取消' }
   return map[s] || s || '—'
 }
+
+function formatTime(t) {
+  if (!t) return '—'
+  try {
+    const d = new Date(t)
+    if (isNaN(d.getTime())) return '—'
+    const y = d.getFullYear()
+    const M = String(d.getMonth() + 1).padStart(2, '0')
+    const D = String(d.getDate()).padStart(2, '0')
+    const h = String(d.getHours()).padStart(2, '0')
+    const m = String(d.getMinutes()).padStart(2, '0')
+    const s = String(d.getSeconds()).padStart(2, '0')
+    return `${y}-${M}-${D} ${h}:${m}:${s}`
+  } catch {
+    return '—'
+  }
+}
 </script>
 
 <style scoped>
 .page-head { align-items: center; gap: 12px; }
+.filter-hint { font-size: 14px; font-weight: 400; color: var(--el-text-color-secondary); }
 .table-card { padding: 0; }
 .data-table :deep(.el-table__header th) { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .data-table :deep(.el-table__body td) { font-size: 13px; }
