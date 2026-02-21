@@ -1,4 +1,4 @@
-const DEFAULTS = { apiBase: 'http://127.0.0.1:5000/api/v1', token: '' }
+const DEFAULTS = { apiBase: 'http://127.0.0.1:5001/api/v1', token: '' }
 
 async function load() {
   const cfg = await chrome.storage.local.get(DEFAULTS)

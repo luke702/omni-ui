@@ -32,6 +32,6 @@ RUN locale-gen zh_CN.UTF-8 && \
     update-locale LANG=zh_CN.UTF-8
 
 RUN mkdir -p static/executions
-EXPOSE 5000
+EXPOSE 5001
 # 默认使用单 worker；可通过环境变量自行调整。
-CMD ["sh", "-c", "gunicorn -w ${GUNICORN_WORKERS:-1} --bind 0.0.0.0:5000 wsgi:app"]
+CMD ["sh", "-c", "gunicorn -w ${GUNICORN_WORKERS:-1} --bind 0.0.0.0:5001 wsgi:app"]

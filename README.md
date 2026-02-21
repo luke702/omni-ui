@@ -86,7 +86,7 @@ omniUI 是一款现代化的 UI 自动化测试平台，支持 **Web 自动化**
                            │ /api/*, /static/* 代理
                            ▼
                     ┌─────────────┐
-                    │   backend   │  (Flask+Gunicorn, 端口 5000)
+                    │   backend   │  (Flask+Gunicorn, 端口 5001)
                     │  REST API   │
                     └──────┬──────┘
                            │

@@ -35,7 +35,7 @@ class Config:
     EXECUTION_TIMEOUT = int(os.getenv("EXECUTION_TIMEOUT", "600"))
 
     SCREENSHOT_STORAGE = os.getenv("SCREENSHOT_STORAGE", "local")
-    SCREENSHOT_BASE_URL = os.getenv("SCREENSHOT_BASE_URL", "http://localhost:5000/static/executions")
+    SCREENSHOT_BASE_URL = os.getenv("SCREENSHOT_BASE_URL", "http://localhost:5001/static/executions")
     SCREENSHOT_STORAGE_PATH = os.getenv("SCREENSHOT_STORAGE_PATH", "static/executions")
 
     EMBEDDING_MODEL_PATH = os.getenv("EMBEDDING_MODEL_PATH", "/app/models/all-MiniLM-L6-v2")

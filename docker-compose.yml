@@ -13,7 +13,7 @@ services:
       POSTGRES_PASSWORD: postgres
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init-db.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./backend/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     ports:
       - "5432:5432"
     healthcheck:
@@ -55,13 +55,13 @@ services:
     volumes:
       - backend_static:/app/static/executions
     ports:
-      - "5000:5000"
+      - "5001:5001"
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
-    command: ["sh", "-c", "gunicorn -w ${GUNICORN_WORKERS:-2} --bind 0.0.0.0:5000 wsgi:app"]
+    command: ["sh", "-c", "gunicorn -w ${GUNICORN_WORKERS:-2} --bind 0.0.0.0:5001 wsgi:app"]
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health')\" || exit 1"]
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:5001/health')\" || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
