@@ -1,14 +1,23 @@
 <template>
   <div class="page execution-detail">
-    <div class="page-head">
-      <button type="button" class="back-btn" @click="goBack">← 返回</button>
-      <div class="title-row">
-        <h1 class="page-title">执行详情</h1>
-        <span v-if="record?.testcase_name" class="case-name">{{ record.testcase_name }}</span>
-        <span v-if="record" class="meta-badge">{{ executionModeLabel(record.execution_mode) }}</span>
-        <span v-if="record" :class="['status-badge', 'status-' + (record.status || '')]">
+    <div class="page-header">
+      <div class="header-left">
+        <button type="button" class="back-btn" @click="goBack">
+          <span class="back-icon">←</span>
+          <span>返回</span>
+        </button>
+        <div class="header-title">
+          <h1 class="page-title">执行详情</h1>
+          <span v-if="record?.testcase_name" class="page-subtitle">{{ record.testcase_name }}</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <span v-if="record" :class="['status-tag', 'status-' + (record.status || '')]">
           {{ statusLabel(record.status) }}
-          <span v-if="isRunning" class="pulse"> · 执行中</span>
+          <span v-if="isRunning" class="status-pulse">执行中</span>
+        </span>
+        <span v-if="record" :class="['mode-tag', record.execution_mode === 'ai' ? 'mode-ai' : 'mode-traditional']">
+          {{ executionModeLabel(record.execution_mode) }}
         </span>
       </div>
     </div>
@@ -82,7 +91,8 @@
                 <el-image
                   :src="step.screenshotUrl"
                   fit="contain"
-                  :preview-src-list="[step.screenshotUrl]"
+                  :preview-src-list="allScreenshotUrls"
+                  :initial-index="getScreenshotIndex(step.screenshotUrl)"
                   style="max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer;"
                 />
               </div>
@@ -161,6 +171,19 @@ const latestStepImage = computed(() => {
   }
   return null
 })
+
+// 所有截图 URL 列表（用于预览切换）
+const allScreenshotUrls = computed(() => {
+  return processSteps.value
+    .filter(step => step.screenshotUrl)
+    .map(step => step.screenshotUrl)
+})
+
+// 获取截图在列表中的索引
+function getScreenshotIndex(url) {
+  const idx = allScreenshotUrls.value.indexOf(url)
+  return idx >= 0 ? idx : 0
+}
 
 // 步骤序号展示：主步 1,2,3…；AI 子步 101,102… 显示为 1.1, 1.2
 function formatSeq(seq) {
@@ -292,62 +315,128 @@ watch(logs, (n) => {
 </script>
 
 <style scoped>
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
 .back-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 10px;
+  gap: 6px;
+  padding: 8px 14px;
   font-size: 13px;
   color: var(--text-secondary);
-  background: none;
-  border: none;
-  border-radius: 6px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  margin-bottom: 8px;
+  transition: all 0.15s ease;
 }
+
 .back-btn:hover {
   color: var(--primary);
-  background: var(--hover-bg);
+  border-color: var(--primary);
+  background: var(--primary-bg);
 }
-.back-arrow { font-size: 14px; }
-.title-row {
+
+.back-icon {
+  font-size: 14px;
+}
+
+.header-title {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 4px;
 }
-.case-name {
+
+.page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.page-subtitle {
   font-size: 13px;
   color: var(--text-secondary);
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: #fff;
-  max-width: 420px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.meta-badge {
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 4px;
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 状态标签 */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius-md);
+}
+
+.status-tag.status-passed {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.status-tag.status-failed {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.status-tag.status-running {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.status-tag.status-pending,
+.status-tag.status-cancelled {
   background: var(--hover-bg);
   color: var(--text-secondary);
-  font-weight: 500;
 }
-.status-badge {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 4px 10px;
-  border-radius: 4px;
+
+.status-pulse {
+  animation: pulse 1.2s ease-in-out infinite;
 }
-.status-badge.status-passed { background: var(--success-bg); color: var(--success); }
-.status-badge.status-failed { background: var(--danger-bg); color: var(--danger); }
-.status-badge.status-running { background: var(--warning-bg); color: var(--warning); }
-.status-badge.status-pending,
-.status-badge.status-cancelled { background: var(--hover-bg); color: var(--text-secondary); }
-.status-badge .pulse { animation: pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: 0.7; } }
+
+@keyframes pulse {
+  50% { opacity: 0.7; }
+}
+
+/* 执行模式标签 */
+.mode-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius-md);
+}
+
+.mode-traditional {
+  background: var(--hover-bg);
+  color: var(--text-secondary);
+}
+
+.mode-ai {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
 
 .detail-card {
   padding: 28px;

@@ -7,11 +7,19 @@ const request = axios.create({
 })
 
 request.interceptors.request.use((config) => {
-  // 登录/注册接口不携带 token，避免过期 token 干扰
+  // 登录/注册接口不携带 token
   const isAuth = /\/auth\/(login|register)$/.test(config.url)
   if (!isAuth) {
     const token = localStorage.getItem('token')
-    if (token) config.headers.Authorization = `Bearer ${token}`
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    } else {
+      // 没有 token 时取消请求，避免不必要的 API 调用
+      const source = axios.CancelToken.source()
+      config.cancelToken = source.token
+      source.cancel('No authentication token')
+      return config
+    }
   }
   return config
 })
@@ -26,6 +34,11 @@ request.interceptors.response.use(
     return res
   },
   (err) => {
+    // 忽略被取消的请求
+    if (axios.isCancel(err)) {
+      return Promise.reject(err)
+    }
+    
     // 处理401认证错误
     if (err.response?.status === 401) {
       const isAuth = /\/auth\/(login|register)$/.test(err.config?.url ?? '')

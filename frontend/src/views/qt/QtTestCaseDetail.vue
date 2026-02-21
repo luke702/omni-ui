@@ -1,16 +1,74 @@
 <template>
   <div class="page qt-testcase-detail">
-    <div class="page-head">
-      <button type="button" class="back-btn" @click="goBack">← 返回</button>
-      <h1 class="page-title">{{ caseName || '用例步骤' }}</h1>
-      <div class="head-actions">
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+    <!-- 页面头部 -->
+    <div class="page-header">
+      <div class="header-left">
+        <button type="button" class="back-btn" @click="goBack">
+          <span class="back-icon">←</span>
+          <span>返回</span>
+        </button>
+        <div class="header-title">
+          <h1 class="page-title">{{ caseName || '用例步骤' }}</h1>
+        </div>
+      </div>
+      <div class="header-right">
+        <el-button type="primary" :loading="saving" @click="save">
+          <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M5 13l4 4L19 7"/>
+          </svg>
+          保存
+        </el-button>
+      </div>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-icon stat-total">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <span class="stat-value">{{ steps.length }}</span>
+          <span class="stat-label">总步骤数</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon stat-action">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <span class="stat-value">{{ actionStepsCount }}</span>
+          <span class="stat-label">操作步骤</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon stat-assert">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <span class="stat-value">{{ assertStepsCount }}</span>
+          <span class="stat-label">断言步骤</span>
+        </div>
       </div>
     </div>
 
     <div class="card steps-card">
-      <p class="section-title">步骤列表</p>
-      <div v-if="!steps.length" class="muted">暂无步骤，请先录制或添加断言。</div>
+      <div class="card-header">
+        <h3 class="card-title">步骤列表</h3>
+        <span class="card-count">共 {{ steps.length }} 个步骤</span>
+      </div>
+      <div v-if="!steps.length" class="empty-steps">
+        <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+        </svg>
+        <p class="empty-text">暂无步骤，请先录制或添加断言</p>
+      </div>
       <ul v-else class="steps-list">
         <!-- 表头 -->
         <li class="step-header">
@@ -280,6 +338,10 @@ const caseId = computed(() => route.params.caseId || '')
 const caseName = ref('')
 const steps = ref([])
 const saving = ref(false)
+
+// 统计数据
+const actionStepsCount = computed(() => steps.value.filter(s => !isAssertAction(s.action)).length)
+const assertStepsCount = computed(() => steps.value.filter(s => isAssertAction(s.action)).length)
 const addDialogVisible = ref(false)
 const addType = ref('assert_visible')
 const addForm = ref({ 
@@ -583,8 +645,180 @@ function confirmAssertionEdit() {
 </script>
 
 <style scoped>
-.page-head { align-items: center; gap: 12px; flex-wrap: wrap; }
-.steps-card { padding: 16px; }
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.back-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.back-icon {
+  font-size: 14px;
+}
+
+.header-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.btn-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+}
+
+/* 统计卡片 */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--card-bg);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  transition: box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+.stat-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stat-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.stat-icon.stat-total {
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+
+.stat-icon.stat-action {
+  background: #dbeafe;
+  color: #2563eb;
+}
+
+.stat-icon.stat-assert {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.stat-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.stat-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+/* 步骤卡片 */
+.steps-card {
+  padding: 0;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--page-bg);
+}
+
+.card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.card-count {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.empty-steps {
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.empty-icon {
+  width: 48px;
+  height: 48px;
+  color: var(--text-tertiary);
+  margin-bottom: 12px;
+}
+
+.empty-text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
 .section-title { font-weight: 600; margin: 0 0 12px 0; }
 
 /* 步骤列表表格布局 */

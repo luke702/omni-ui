@@ -44,14 +44,4 @@ router.beforeEach((to, from, next) => {
   }
 })
 
-// 监听认证状态变化，如果token失效则自动跳转到登录页
-router.afterEach((to, from) => {
-  const authStore = useAuthStore()
-  
-  // 如果是从需要认证的页面跳转，但认证已失效，则跳转到登录页
-  if (from.meta.requiresAuth && !authStore.isAuthenticated) {
-    router.push({ name: 'Login', query: { redirect: from.fullPath } })
-  }
-})
-
 export default router

@@ -58,3 +58,66 @@ class Register(Resource):
             additional_claims={"org_id": str(user.org_id), "email": user.email},
         )
         return api_success({"token": token, "user": {"id": str(user.id), "email": user.email, "name": user.name}})
+
+
+@ns.route("/profile")
+class Profile(Resource):
+    @jwt_required()
+    def get(self):
+        """Get current user profile."""
+        user_id = get_jwt_identity()
+        user = User.query.get(user_id)
+        if not user:
+            return api_error("User not found"), 404
+        return api_success({
+            "id": str(user.id),
+            "email": user.email,
+            "name": user.name,
+            "created_at": user.created_at.isoformat() if user.created_at else None
+        })
+
+    @jwt_required()
+    def put(self):
+        """Update user profile (name)."""
+        user_id = get_jwt_identity()
+        user = User.query.get(user_id)
+        if not user:
+            return api_error("User not found"), 404
+        
+        data = request.get_json() or {}
+        name = (data.get("name") or "").strip()
+        
+        if name:
+            user.name = name
+            db.session.commit()
+        
+        return api_success({"id": str(user.id), "email": user.email, "name": user.name})
+
+
+@ns.route("/password")
+class Password(Resource):
+    @jwt_required()
+    def put(self):
+        """Change user password."""
+        user_id = get_jwt_identity()
+        user = User.query.get(user_id)
+        if not user:
+            return api_error("User not found"), 404
+        
+        data = request.get_json() or {}
+        old_password = data.get("old_password") or ""
+        new_password = data.get("new_password") or ""
+        
+        if not old_password or not new_password:
+            return api_error("Old password and new password are required"), 400
+        
+        if not user.check_password(old_password):
+            return api_error("Old password is incorrect"), 400
+        
+        if len(new_password) < 6:
+            return api_error("New password must be at least 6 characters"), 400
+        
+        user.set_password(new_password)
+        db.session.commit()
+        
+        return api_success({"message": "Password updated successfully"})

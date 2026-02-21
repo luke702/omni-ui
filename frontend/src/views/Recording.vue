@@ -1,73 +1,114 @@
 <template>
   <div class="page recording-page">
-    <div class="page-head">
-      <button type="button" class="back-btn" @click="goBack">← 返回</button>
-      <div class="title-row">
-        <h1 class="page-title">脚本录制</h1>
-        <span class="muted">真实页面操作会被记录并可复刻执行</span>
+    <!-- 页面头部 -->
+    <div class="page-header">
+      <div class="header-left">
+        <button type="button" class="back-btn" @click="goBack">
+          <span class="back-icon">←</span>
+          <span>返回</span>
+        </button>
+        <div class="header-title">
+          <h1 class="page-title">脚本录制</h1>
+          <span class="page-subtitle">真实页面操作会被记录并可复刻执行</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <span :class="['status-tag', status]">
+          <span v-if="status === 'recording'" class="status-dot"></span>
+          {{ statusLabel(status) }}
+        </span>
       </div>
     </div>
 
-    <div class="card content-card">
-      <div v-if="loading" class="loading-state muted">正在创建录制会话…</div>
+    <!-- 加载状态 -->
+    <div v-if="loading" class="loading-state">
+      <el-icon class="is-loading"><Loading /></el-icon>
+      <span>正在创建录制会话…</span>
+    </div>
 
-      <div v-else>
-        <div class="tips">
-          <div class="tip-title-row">
-            <span class="tip-title">使用方法（需安装录制扩展）</span>
-            <el-button type="primary" link @click="downloadExt">下载扩展</el-button>
+    <template v-else>
+      <!-- 操作卡片 -->
+      <div class="card action-card">
+        <div class="action-section">
+          <div class="section-header">
+            <h3 class="section-title">录制控制</h3>
+            <span class="step-count">已录步骤：{{ steps.length }}</span>
           </div>
-          <ol>
-            <li>安装并启用扩展（Chrome/Edge）。chrome://extensions/ 或 edge://extensions/ 打开扩展管理页。</li>
-            <li>点击下方「打开并开始录制」，在目标系统页面正常操作（点击、输入、跳转）。</li>
-            <li>扩展会把操作实时上报并转换为步骤，下面会实时显示。</li>
-            <li>完成后点击「停止录制」→ 「生成测试用例」。</li>
-          </ol>
-          <div class="warn">注意：为保证可复刻执行，推荐被测系统提供稳定定位（如 <span class="mono">data-testid</span>）。</div>
-        </div>
-
-        <div class="row">
-          <span class="label">会话 ID</span>
-          <span class="mono">{{ sessionId }}</span>
-          <el-button type="primary" link size="small" @click="copy(sessionId)">复制</el-button>
-        </div>
-        <div class="row row-url">
-          <span class="label">开始录制 URL</span>
-          <el-input
-            v-model="startUrl"
-            placeholder="输入要录制页面的地址，如 https://example.com/login"
-            class="url-input"
-            clearable
-          />
-        </div>
-
-        <div class="actions">
-          <el-button type="primary" size="default" @click="openStartUrl">打开并开始录制</el-button>
-          <el-button @click="refresh">手动刷新</el-button>
-          <el-button type="danger" :disabled="status !== 'recording'" @click="stop">停止录制</el-button>
-          <el-button type="primary" :disabled="steps.length === 0" @click="convert">生成测试用例</el-button>
-        </div>
-
-        <div class="row">
-          <span class="label">状态</span>
-          <span :class="['badge', status]">{{ statusLabel(status) }}</span>
-          <span class="muted">步骤数：{{ steps.length }}</span>
-        </div>
-
-        <div class="steps">
-          <div class="steps-title">已录步骤（实时）</div>
-          <div v-if="steps.length === 0" class="muted">暂无步骤，请在目标系统页面操作。</div>
-          <ul v-else class="steps-list">
-            <li v-for="(s, i) in steps" :key="i" class="step-item">
-              <span class="idx">{{ i + 1 }}</span>
-              <span class="act">{{ s.action }}</span>
-              <span class="sel">{{ s.selector || '' }}</span>
-              <span v-if="s.value" class="val">"{{ s.value }}"</span>
-            </li>
-          </ul>
+          
+          <div class="info-row">
+            <div class="info-item">
+              <span class="info-label">会话 ID</span>
+              <span class="info-value mono">{{ sessionId }}</span>
+              <el-button type="primary" link size="small" @click="copy(sessionId)">复制</el-button>
+            </div>
+          </div>
+          
+          <div class="url-row">
+            <span class="info-label">开始录制 URL</span>
+            <el-input
+              v-model="startUrl"
+              placeholder="输入要录制页面的地址，如 https://example.com/login"
+              class="url-input"
+              clearable
+            />
+          </div>
+          
+          <div class="action-buttons">
+            <el-button type="primary" size="default" @click="openStartUrl">
+              <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <polygon points="10,8 16,12 10,16" fill="currentColor"/>
+              </svg>
+              打开并开始录制
+            </el-button>
+            <el-button @click="refresh">手动刷新</el-button>
+            <el-button type="danger" :disabled="status !== 'recording'" @click="stop">停止录制</el-button>
+            <el-button type="success" :disabled="steps.length === 0" @click="convert">生成测试用例</el-button>
+          </div>
         </div>
       </div>
-    </div>
+
+      <!-- 使用说明 -->
+      <div class="card tips-card">
+        <div class="tips-header">
+          <h3 class="section-title">使用方法（需安装录制扩展）</h3>
+          <el-button type="primary" link @click="downloadExt">下载扩展</el-button>
+        </div>
+        <ol class="tips-list">
+          <li>安装并启用扩展（Chrome/Edge）。chrome://extensions/ 或 edge://extensions/ 打开扩展管理页。</li>
+          <li>点击上方「打开并开始录制」，在目标系统页面正常操作（点击、输入、跳转）。</li>
+          <li>扩展会把操作实时上报并转换为步骤，下方会实时显示。</li>
+          <li>完成后点击「停止录制」→「生成测试用例」。</li>
+        </ol>
+        <div class="tips-warn">
+          注意：为保证可复刻执行，推荐被测系统提供稳定定位（如 <code>data-testid</code>）。
+        </div>
+      </div>
+
+      <!-- 步骤列表 -->
+      <div class="card steps-card">
+        <div class="section-header">
+          <h3 class="section-title">已录步骤（实时）</h3>
+          <span class="step-count">{{ steps.length }} 条</span>
+        </div>
+        
+        <div v-if="steps.length === 0" class="empty-steps">
+          <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/>
+          </svg>
+          <p class="empty-text">暂无步骤，请在目标系统页面操作</p>
+        </div>
+        
+        <ul v-else class="steps-list">
+          <li v-for="(s, i) in steps" :key="i" class="step-item">
+            <span class="step-index">{{ i + 1 }}</span>
+            <span class="step-action">{{ s.action }}</span>
+            <span class="step-selector">{{ s.selector || '—' }}</span>
+            <span v-if="s.value" class="step-value">"{{ s.value }}"</span>
+          </li>
+        </ul>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -76,6 +117,7 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createRecordingSession, getRecordingSession, stopRecordingSession, convertRecordingToTestCase, downloadExtension } from '@/api/recording'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Loading } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -123,7 +165,10 @@ async function refresh() {
 }
 
 function openStartUrl() {
-  if (!startUrl.value) return
+  if (!startUrl.value) {
+    ElMessage.warning('请输入录制URL')
+    return
+  }
   window.open(startUrl.value, '_blank')
 }
 
@@ -168,8 +213,8 @@ async function downloadExt() {
     const a = document.createElement('a')
     a.href = url
     const cd = res.headers['content-disposition']
-const match = cd?.match(/filename\*?=(?:UTF-8'')?["']?([^"'\s]+)["']?/i) || cd?.match(/filename=([^;\s]+)/)
-a.download = (match?.[1]?.replace(/^["']|["']$/g, '') || 'recorder_extension.zip').trim()
+    const match = cd?.match(/filename\*?=(?:UTF-8'')?["']?([^"'\s]+)["']?/i) || cd?.match(/filename=([^;\s]+)/)
+    a.download = (match?.[1]?.replace(/^["']|["']$/g, '') || 'recorder_extension.zip').trim()
     a.click()
     URL.revokeObjectURL(url)
     ElMessage.success('扩展已开始下载')
@@ -191,90 +236,256 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.page-head {
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.title-row {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.content-card {
-  padding: 24px;
-}
-.loading-state {
-  padding: 24px;
-  font-size: 14px;
-}
-.row {
+.page-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 12px 0;
+  justify-content: space-between;
+  margin-bottom: 20px;
   flex-wrap: wrap;
+  gap: 16px;
 }
-.row-url { align-items: center; }
-.row-url .url-input { flex: 1; min-width: 220px; }
-.label {
-  min-width: 88px;
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
   color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-}
-.mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 13px;
-  color: var(--text-primary);
-}
-.tips {
-  margin: 16px 0 20px;
-  padding: 16px 18px;
+  background: var(--card-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--page-bg);
+  cursor: pointer;
+  transition: all 0.15s ease;
 }
-.tip-title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  flex-wrap: wrap;
+
+.back-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-bg);
 }
-.tip-title {
-  font-weight: 600;
+
+.back-icon {
   font-size: 14px;
+}
+
+.header-title {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
   color: var(--text-primary);
 }
-.warn {
-  margin-top: 10px;
+
+.page-subtitle {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 状态标签 */
+.status-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: var(--radius-md);
+}
+
+.status-tag.recording {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.status-tag.stopped {
+  background: var(--hover-bg);
+  color: var(--text-secondary);
+}
+
+.status-tag.converted {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% { opacity: 0.5; }
+}
+
+/* 加载状态 */
+.loading-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 80px 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+/* 卡片 */
+.card {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  margin-bottom: 16px;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.step-count {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 操作卡片 */
+.action-card {
+  padding: 20px;
+}
+
+.info-row {
+  margin-bottom: 16px;
+}
+
+.info-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.info-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+  min-width: 80px;
+}
+
+.info-value {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.url-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.url-input {
+  flex: 1;
+  max-width: 600px;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.btn-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+}
+
+/* 提示卡片 */
+.tips-card {
+  padding: 20px;
+}
+
+.tips-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.tips-list {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.tips-list li {
+  margin: 4px 0;
+}
+
+.tips-warn {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--page-bg);
+  border-radius: var(--radius-md);
   font-size: 12px;
   color: var(--text-secondary);
 }
-.actions {
-  display: flex;
-  gap: 12px;
-  margin: 18px 0;
-  flex-wrap: wrap;
-}
-.badge {
-  padding: 4px 10px;
+
+.tips-warn code {
+  padding: 2px 6px;
+  background: var(--hover-bg);
   border-radius: 4px;
-  font-size: 12px;
-  font-weight: 500;
+  font-family: ui-monospace, monospace;
 }
-.badge.recording { background: var(--warning-bg); color: var(--warning); }
-.badge.stopped { background: var(--hover-bg); color: var(--text-secondary); }
-.badge.converted { background: var(--success-bg); color: var(--success); }
-.steps { margin-top: 16px; }
-.steps-title {
-  font-weight: 600;
+
+/* 步骤卡片 */
+.steps-card {
+  padding: 20px;
+}
+
+.empty-steps {
+  padding: 40px;
+  text-align: center;
+}
+
+.empty-icon {
+  width: 48px;
+  height: 48px;
+  color: var(--text-tertiary);
+  margin-bottom: 12px;
+}
+
+.empty-text {
+  margin: 0;
   font-size: 14px;
-  margin: 8px 0 12px;
-  color: var(--text-primary);
+  color: var(--text-secondary);
 }
+
 .steps-list {
   list-style: none;
   padding: 0;
@@ -283,17 +494,78 @@ onUnmounted(() => {
   border-radius: var(--radius-md);
   overflow: hidden;
 }
+
 .step-item {
   display: flex;
+  align-items: center;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
 }
-.step-item:last-child { border-bottom: none; }
-.idx { width: 28px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.act { width: 96px; color: var(--primary); font-weight: 600; }
-.sel { flex: 1; color: var(--text-secondary); word-break: break-all; }
-.val { color: var(--text-primary); word-break: break-all; }
-</style>
 
+.step-item:last-child {
+  border-bottom: none;
+}
+
+.step-item:hover {
+  background: var(--hover-bg);
+}
+
+.step-index {
+  width: 32px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-bg);
+  color: var(--primary);
+  font-weight: 600;
+  font-size: 12px;
+  border-radius: 4px;
+}
+
+.step-action {
+  width: 80px;
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.step-selector {
+  flex: 1;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.step-value {
+  color: var(--text-primary);
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 响应式 */
+@media (max-width: 768px) {
+  .info-item {
+    flex-wrap: wrap;
+  }
+  
+  .url-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .url-input {
+    width: 100%;
+    max-width: none;
+  }
+  
+  .action-buttons {
+    flex-direction: column;
+  }
+  
+  .action-buttons .el-button {
+    width: 100%;
+  }
+}
+</style>

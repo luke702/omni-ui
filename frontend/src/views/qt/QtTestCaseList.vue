@@ -1,35 +1,202 @@
 <template>
-  <div class="page qt-testcase-list">
-    <div class="page-head">
-      <button type="button" class="back-btn" @click="goBack">← 返回</button>
-      <h1 class="page-title">{{ projectName ? projectName + ' · 用例' : 'Qt 用例' }}</h1>
-      <div class="head-actions">
-        <template v-if="list.length">
-          <el-button type="primary" :loading="batchRunning" :disabled="batchRunning" @click="openBatchConfigDialog">
-            执行全部用例
-          </el-button>
-        </template>
-        <router-link :to="batchRunsLink" class="btn-ghost">全部执行记录</router-link>
-        <router-link :to="`/qt/projects/${projectId}/recording`" class="btn-ghost">录制</router-link>
+  <div class="page testcase-list">
+    <!-- 页面头部 -->
+    <div class="page-header">
+      <div class="header-left">
+        <button type="button" class="back-btn" @click="goBack">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 12H5M12 19l-7-7 7-7"/>
+          </svg>
+          返回
+        </button>
+        <div class="title-section">
+          <h1 class="page-title">{{ projectName || 'Qt 用例' }}</h1>
+          <span class="case-count">共 {{ list.length }} 个用例</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <router-link :to="batchRunsLink" class="action-btn btn-secondary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+          执行记录
+        </router-link>
+        <router-link :to="`/qt/projects/${projectId}/recording`" class="action-btn btn-secondary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <circle cx="12" cy="12" r="3" fill="currentColor"/>
+          </svg>
+          录制脚本
+        </router-link>
+        <button class="action-btn btn-primary" @click="showNewDialog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+          新建用例
+        </button>
       </div>
     </div>
 
-    <div class="card table-card">
-      <el-table :data="list" class="data-table" stripe>
-        <el-table-column prop="name" label="用例名称" min-width="180" />
-        <el-table-column prop="steps_count" label="步骤数" width="88" align="center" />
-        <el-table-column label="操作" width="360" align="right">
-          <template #default="{ row }">
-            <div class="action-btns">
-              <router-link :to="executionHistoryLink(row)" class="link link-muted">执行历史</router-link>
-              <router-link :to="editLink(row)" class="link">编辑</router-link>
-              <el-button type="primary" link size="small" @click="runCase(row)">执行</el-button>
-              <el-button link size="small" @click="runCaseAI(row)">AI 执行</el-button>
-              <el-button type="danger" link size="small" @click="handleDelete(row)">删除</el-button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
+    <!-- 统计卡片 -->
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-icon stat-total">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <span class="stat-value">{{ list.length }}</span>
+          <span class="stat-label">全部用例</span>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon stat-steps">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 6h16M4 12h16M4 18h7"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <span class="stat-value">{{ totalSteps }}</span>
+          <span class="stat-label">总步骤数</span>
+        </div>
+      </div>
+      <div class="stat-card clickable" @click="runAllCases">
+        <div class="stat-icon stat-run">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+        </div>
+        <div class="stat-content">
+          <span class="stat-value">批量执行</span>
+          <span class="stat-label">点击运行全部</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 用例列表 -->
+    <div class="card list-card">
+      <div class="card-header">
+        <div class="search-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/>
+            <path d="M21 21l-4.35-4.35"/>
+          </svg>
+          <input type="text" v-model="searchKeyword" placeholder="搜索用例名称..." class="search-input" />
+        </div>
+        <div class="view-toggle">
+          <button :class="['toggle-btn', viewMode === 'table' ? 'active' : '']" @click="viewMode = 'table'">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
+            </svg>
+          </button>
+          <button :class="['toggle-btn', viewMode === 'card' ? 'active' : '']" @click="viewMode = 'card'">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="7" height="7"/>
+              <rect x="14" y="3" width="7" height="7"/>
+              <rect x="3" y="14" width="7" height="7"/>
+              <rect x="14" y="14" width="7" height="7"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 表格视图 -->
+      <div v-if="viewMode === 'table'" class="table-wrapper">
+        <el-table :data="filteredList" class="data-table" row-key="id">
+          <el-table-column prop="name" label="用例名称" min-width="240">
+            <template #default="{ row }">
+              <div class="case-name-cell">
+                <span class="case-name">{{ row.name }}</span>
+                <span v-if="row.remark" class="case-remark">{{ row.remark }}</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="steps_count" label="步骤" width="100" align="center">
+            <template #default="{ row }">
+              <span class="step-badge">{{ row.steps_count || 0 }} 步</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="updated_at" label="最后修改" width="160">
+            <template #default="{ row }">
+              <span class="time-text">{{ formatDate(row.updated_at) || '-' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="280" fixed="right">
+            <template #default="{ row }">
+              <div class="action-cell">
+                <button class="table-btn btn-run" @click="runCase(row)" title="执行">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5 3 19 12 5 21 5 3"/>
+                  </svg>
+                  执行
+                </button>
+                <button class="table-btn btn-ai" @click="runCaseAI(row)" title="AI执行">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2a2 2 0 012 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 017 7h1a1 1 0 011 1v3a1 1 0 01-1 1h-1v1a2 2 0 01-2 2H5a2 2 0 01-2-2v-1H2a1 1 0 01-1-1v-3a1 1 0 011-1h1a7 7 0 017-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 012-2z"/>
+                    <circle cx="8" cy="14" r="1"/>
+                    <circle cx="16" cy="14" r="1"/>
+                  </svg>
+                  AI
+                </button>
+                <router-link :to="editLink(row)" class="table-btn btn-edit" title="编辑">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
+                    <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                  </svg>
+                </router-link>
+                <router-link :to="executionHistoryLink(row)" class="table-btn btn-history" title="历史">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M12 6v6l4 2"/>
+                  </svg>
+                </router-link>
+                <button class="table-btn btn-delete" @click="handleDelete(row)" title="删除">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>
+                  </svg>
+                </button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-if="!filteredList.length" class="empty-state">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          </svg>
+          <p>{{ searchKeyword ? '未找到匹配的用例' : '暂无用例，点击上方按钮创建' }}</p>
+        </div>
+      </div>
+
+      <!-- 卡片视图 -->
+      <div v-else class="card-grid">
+        <div v-for="item in filteredList" :key="item.id" class="case-card">
+          <div class="case-card-header">
+            <h3 class="case-card-title">{{ item.name }}</h3>
+            <span class="step-count">{{ item.steps_count || 0 }} 步</span>
+          </div>
+          <p v-if="item.remark" class="case-card-remark">{{ item.remark }}</p>
+          <div class="case-card-meta">
+            <span class="meta-item">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 6v6l4 2"/>
+              </svg>
+              {{ formatDate(item.updated_at) || '未修改' }}
+            </span>
+          </div>
+          <div class="case-card-actions">
+            <button class="card-btn btn-primary" @click="runCase(item)">执行</button>
+            <button class="card-btn btn-secondary" @click="runCaseAI(item)">AI执行</button>
+            <router-link :to="editLink(item)" class="card-btn btn-outline">编辑</router-link>
+            <router-link :to="executionHistoryLink(item)" class="card-btn btn-ghost">历史</router-link>
+          </div>
+        </div>
+        <div v-if="!filteredList.length" class="empty-card">
+          <p>{{ searchKeyword ? '未找到匹配的用例' : '暂无用例' }}</p>
+        </div>
+      </div>
     </div>
 
     <!-- 批量执行抽屉 -->
@@ -187,6 +354,22 @@ const projectName = ref('')
 const list = ref([])
 const newDialogVisible = ref(false)
 const newForm = ref({ name: '' })
+const searchKeyword = ref('')
+const viewMode = ref('table') // table | card
+
+// 计算属性
+const filteredList = computed(() => {
+  if (!searchKeyword.value) return list.value
+  const keyword = searchKeyword.value.toLowerCase()
+  return list.value.filter(item => 
+    (item.name || '').toLowerCase().includes(keyword) ||
+    (item.remark || '').toLowerCase().includes(keyword)
+  )
+})
+
+const totalSteps = computed(() => {
+  return list.value.reduce((sum, item) => sum + (item.steps_count || 0), 0)
+})
 
 // 批量执行状态
 const batchStrategy = ref('stop')
@@ -240,6 +423,17 @@ onMounted(async () => {
 
 function goBack() {
   router.back()
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return ''
+  const d = new Date(dateStr)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function runAllCases() {
+  if (!list.value.length) return
+  openBatchConfigDialog()
 }
 
 function editLink(row) {
@@ -504,15 +698,515 @@ function exportBatchReport() {
 </script>
 
 <style scoped>
-.page-head { align-items: center; gap: 12px; flex-wrap: wrap; }
-.head-actions { display: flex; align-items: center; gap: 10px; }
-.table-card { padding: 0; }
-.data-table :deep(.el-table__header th) { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
-.data-table :deep(.el-table__body td) { font-size: 13px; }
-.action-btns { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
-.action-btns .link { color: var(--el-color-primary); text-decoration: none; }
-.link-muted { color: var(--text-secondary); }
-.link-muted:hover { color: var(--el-color-primary); }
+/* 页面布局 */
+.testcase-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* 页面头部 */
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.header-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.back-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.title-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.page-title {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.case-count {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+}
+
+.action-btn.btn-primary {
+  color: #fff;
+  background: var(--primary);
+  border: 1px solid var(--primary);
+}
+
+.action-btn.btn-primary:hover {
+  background: var(--primary-dark);
+  border-color: var(--primary-dark);
+}
+
+.action-btn.btn-secondary {
+  color: var(--text-primary);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+}
+
+.action-btn.btn-secondary:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-bg);
+}
+
+/* 统计卡片 */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.stat-card.clickable {
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.stat-card.clickable:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.stat-icon {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+}
+
+.stat-icon.stat-total {
+  background: var(--primary-bg);
+  color: var(--primary);
+}
+
+.stat-icon.stat-steps {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.stat-icon.stat-run {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.stat-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat-value {
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stat-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 列表卡片 */
+.list-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  background: var(--page-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  width: 280px;
+}
+
+.search-box svg {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.search-input {
+  border: none;
+  background: none;
+  outline: none;
+  font-size: 13px;
+  color: var(--text-primary);
+  width: 100%;
+}
+
+.search-input::placeholder {
+  color: var(--text-secondary);
+}
+
+.view-toggle {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.toggle-btn {
+  padding: 6px 10px;
+  background: var(--card-bg);
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: all 0.15s ease;
+}
+
+.toggle-btn:hover {
+  background: var(--page-bg);
+}
+
+.toggle-btn.active {
+  background: var(--primary);
+  color: #fff;
+}
+
+/* 表格样式 */
+.table-wrapper {
+  min-height: 200px;
+}
+
+.data-table {
+  --el-table-border-color: var(--border);
+  --el-table-header-bg-color: var(--page-bg);
+}
+
+.data-table :deep(.el-table__header th) {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 14px 0;
+}
+
+.data-table :deep(.el-table__body td) {
+  padding: 14px 0;
+}
+
+.data-table :deep(.el-table__row:hover > td) {
+  background: var(--hover-bg) !important;
+}
+
+.case-name-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.case-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.case-remark {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 300px;
+}
+
+.step-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary);
+  background: var(--primary-bg);
+  border-radius: 999px;
+}
+
+.time-text {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 操作按钮 */
+.action-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.table-btn.btn-run {
+  color: #fff;
+  background: var(--primary);
+}
+
+
+.table-btn.btn-ai {
+  color: #7c3aed;
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+}
+
+.table-btn.btn-ai:hover {
+  background: #ede9fe;
+}
+
+.table-btn.btn-edit,
+.table-btn.btn-history {
+  color: var(--text-secondary);
+  background: var(--page-bg);
+  border-color: var(--border);
+}
+
+.table-btn.btn-edit:hover,
+.table-btn.btn-history:hover {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+
+.table-btn.btn-delete {
+  color: var(--danger);
+  background: transparent;
+}
+
+.table-btn.btn-delete:hover {
+  background: var(--danger-bg);
+}
+
+/* 空状态 */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  color: var(--text-secondary);
+}
+
+.empty-state svg {
+  margin-bottom: 16px;
+  opacity: 0.5;
+}
+
+.empty-state p {
+  font-size: 14px;
+}
+
+/* 卡片视图 */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  padding: 20px;
+}
+
+.case-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px;
+  transition: all 0.15s ease;
+}
+
+.case-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.case-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.case-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.case-card-remark {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin: 0 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.case-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.case-card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.card-btn {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-decoration: none;
+  border: 1px solid transparent;
+}
+
+.card-btn.btn-primary {
+  color: #fff;
+  background: var(--primary);
+}
+
+.card-btn.btn-secondary {
+  color: #7c3aed;
+  background: #f5f3ff;
+  border-color: #ddd6fe;
+}
+
+.card-btn.btn-outline {
+  color: var(--text-primary);
+  background: var(--card-bg);
+  border-color: var(--border);
+}
+
+.card-btn.btn-ghost {
+  color: var(--text-secondary);
+  background: transparent;
+}
+
+.empty-card {
+  grid-column: 1 / -1;
+  padding: 60px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+/* 响应式 */
+@media (max-width: 900px) {
+  .stats-row {
+    grid-template-columns: 1fr;
+  }
+  
+  .header-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  
+  .card-header {
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .search-box {
+    width: 100%;
+  }
+}
 
 /* 批量执行样式 */
 .batch-config-form .config-row { margin-bottom: 16px; }
