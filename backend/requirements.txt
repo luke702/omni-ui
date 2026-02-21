@@ -1,3 +1,8 @@
+# ============================================================
+# omniUI 自动化测试平台 - 完整依赖清单
+# ============================================================
+
+# --- Flask 核心 ---
 Flask==2.3.3
 flask-sqlalchemy==3.1.1
 flask-migrate==4.0.5
@@ -6,33 +11,63 @@ flask-cors==4.0.0
 flask-restx==1.3.0
 flask-limiter==3.5.0
 python-dotenv==1.0.0
-gunicorn==21.2.0
-celery[redis]==5.3.6
-redis==5.0.1
+werkzeug>=2.3.0
+
+# --- 数据库 ---
 psycopg2-binary>=2.9.9
 pgvector==0.2.4
-cryptography==41.0.7
+redis==5.0.1
+
+# --- 生产服务器 ---
+gunicorn==21.2.0
+celery[redis]==5.3.6
+
+# --- Playwright (Web 自动化) ---
 playwright==1.40.0
+pytest-playwright==0.4.3
+
+# --- AI / LLM ---
 openai>=1.104.2
-# AI 断言评估（LangChain 1.x 使用 create_agent）
 langchain-core>=0.2.0
 langchain-openai>=0.1.0
 langchain>=1.0.0
-# sentence-transformers==2.2.2  # Temporarily disabled due to numpy compatibility issues with Python 3.13
+langgraph>=0.2.0
+
+# --- Qt 自动化 (Windows) ---
+pywinauto>=0.6.8
+pywin32>=305
+pynput>=1.7.0
+psutil>=5.9.0
+
+# --- OCR 引擎 ---
+paddleocr>=2.6,<3.0
+paddlepaddle>=2.4,<3.0
+easyocr>=1.6.0
+pytesseract>=0.3.10
+
+# --- 图像处理 ---
+Pillow>=9.0.0
+opencv-python>=4.5.0
+numpy>=1.20.0
+
+# --- 文档处理 ---
 openpyxl==3.1.2
 python-docx>=1.1.0
 pypdf>=4.0.0
+
+# --- 安全 ---
+cryptography==41.0.7
+
+# --- HTTP ---
+requests>=2.28.0
+
+# --- 向量检索 ---
+# sentence-transformers==2.2.2  # 暂时禁用，与 Python 3.13 numpy 兼容性问题
+
+# --- 开发/测试 ---
 pytest==7.4.4
 pytest-flask==1.3.0
-pytest-playwright==0.4.3
 black==24.1.1
 isort==5.13.2
 flake8==7.0.0
 mypy==1.8.0
-
-pywinauto>=0.6.8
-requests>=2.28.0
-
-# OCR断言引擎
-paddleocr>=2.6,<3.0
-paddlepaddle>=2.4,<3.0

@@ -409,7 +409,16 @@ def run_recorder(target_exe, output_path=None, api_base=None, api_token=None, se
         upload_thread = None
 
     def emit_step(step, click_x=None, click_y=None):
-        """发送步骤，可选地采集视觉信息"""
+        """发送步骤，可选地采集视觉信息，并计算 delay_before_ms"""
+        # 计算 delay_before_ms（与上一步的时间间隔）
+        current_ts = step.get("timestamp", 0)
+        if last_step_timestamp[0] > 0 and current_ts > 0:
+            delay_ms = current_ts - last_step_timestamp[0]
+            # 只记录有意义的延迟（大于100ms），过滤掉快速连续点击
+            if delay_ms > 100:
+                step["delay_before_ms"] = delay_ms
+        last_step_timestamp[0] = current_ts
+        
         # 采集视觉信息（如果有点击坐标且视觉采集可用）
         if click_x is not None and click_y is not None and VISUAL_CAPTURE_AVAILABLE and _visual_capture:
             try:
@@ -450,6 +459,7 @@ def run_recorder(target_exe, output_path=None, api_base=None, api_token=None, se
     inferred_edit_content = [None]
     inferred_edit_hwnd = [None]
     last_click_time = [0]  # 最后一次点击的时间戳
+    last_step_timestamp = [0]  # 上一步的时间戳，用于计算 delay_before_ms
 
     def on_key(key):
         # 检查是否在目标进程中

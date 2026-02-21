@@ -87,29 +87,135 @@ def _load_env():
 BASE_URL, TOKEN, RUNNER_ID = _load_env()
 
 
+def _find_ffmpeg():
+    """查找 ffmpeg 可执行文件"""
+    # 检查 PATH 环境变量
+    for path in os.environ.get("PATH", "").split(os.pathsep):
+        ffmpeg_path = os.path.join(path, "ffmpeg.exe")
+        if os.path.isfile(ffmpeg_path):
+            return ffmpeg_path
+    # 检查常见安装位置
+    common_paths = [
+        os.path.join(os.environ.get("ProgramFiles", "C:\\Program Files"), "ffmpeg", "bin", "ffmpeg.exe"),
+        os.path.join(os.environ.get("ProgramFiles(x86)", "C:\\Program Files (x86)"), "ffmpeg", "bin", "ffmpeg.exe"),
+        os.path.join(os.environ.get("LOCALAPPDATA", ""), "ffmpeg", "bin", "ffmpeg.exe"),
+    ]
+    for p in common_paths:
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _get_audio_device():
+    """获取系统默认音频输出设备名称（用于 ffmpeg）"""
+    try:
+        # 使用 ffmpeg 列出音频设备
+        result = subprocess.run(
+            ["ffmpeg", "-list_devices", "true", "-i", "dummy"],
+            capture_output=True,
+            text=True,
+            creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0,
+        )
+        # 解析输出找到音频输出设备
+        output = result.stderr
+        # 查找带 [dshow 的音频设备
+        import re
+        matches = re.findall(r'\[dshow.*\] "([^"]+)" \(audio\)', output)
+        if matches:
+            return matches[0]
+    except Exception:
+        pass
+    return None
+
+
 class ScreenRecorder:
-    """屏幕录像器 - 使用PIL截图 + OpenCV编码"""
+    """屏幕录像器 - 支持 ffmpeg 录制音频 + 视频"""
     
     def __init__(self, output_path, fps=10):
         self.output_path = output_path
         self.fps = fps
         self.running = False
+        self.ffmpeg_proc = None
         self.writer = None
         self.thread = None
+        self._use_ffmpeg = False
+        self._codec_used = 'mp4v'
     
     def start(self):
-        """开始录制"""
+        """开始录制，优先使用 ffmpeg 录制音频+视频"""
+        ffmpeg_path = _find_ffmpeg()
+        
+        if ffmpeg_path:
+            # 使用 ffmpeg 录制屏幕 + 音频
+            try:
+                # 获取屏幕尺寸
+                first_frame = ImageGrab.grab()
+                width, height = first_frame.size
+                
+                # 尝试获取音频设备
+                audio_device = _get_audio_device()
+                
+                output_mp4 = self.output_path if self.output_path.endswith('.mp4') else self.output_path.rsplit('.', 1)[0] + '.mp4'
+                
+                # ffmpeg 命令：录制屏幕（gdigrab）+ 音频（dshow）
+                cmd = [
+                    ffmpeg_path,
+                    '-y',  # 覆盖输出文件
+                    '-f', 'gdigrab',  # Windows 屏幕捕获
+                    '-framerate', str(self.fps),
+                    '-i', 'desktop',  # 捕获整个桌面
+                ]
+                
+                if audio_device:
+                    # 添加音频输入
+                    cmd.extend([
+                        '-f', 'dshow',
+                        '-i', f'audio={audio_device}',
+                    ])
+                    print(f"[INFO] 录像包含音频: {audio_device}", file=sys.stderr)
+                
+                # 输出编码设置
+                cmd.extend([
+                    '-c:v', 'libx264',  # H.264 视频
+                    '-preset', 'ultrafast',  # 快速编码
+                    '-crf', '23',  # 质量
+                    '-pix_fmt', 'yuv420p',  # 兼容性格式
+                    '-movflags', '+faststart',  # 浏览器友好
+                ])
+                
+                if audio_device:
+                    cmd.extend(['-c:a', 'aac', '-b:a', '128k'])  # AAC 音频
+                
+                cmd.append(output_mp4)
+                
+                self.ffmpeg_proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, 'CREATE_NO_WINDOW') else 0,
+                )
+                self._use_ffmpeg = True
+                self._codec_used = 'h264'
+                self.output_path = output_mp4
+                print(f"[INFO] ffmpeg 录像已启动（视频+音频）", file=sys.stderr)
+                return True
+            except Exception as e:
+                print(f"[WARN] ffmpeg 录像启动失败: {e}，回退到无声录制", file=sys.stderr)
+                self._use_ffmpeg = False
+        
+        # 回退：使用 OpenCV 无声录制
         if not CV2_AVAILABLE or not PIL_AVAILABLE:
-            print("[WARN] 录像功能不可用，需要安装 opencv-python 和 Pillow", file=sys.stderr)
+            print("[WARN] 录像功能不可用，需要安装 opencv-python 和 Pillow 或 ffmpeg", file=sys.stderr)
             return False
         
+        print("[INFO] 使用 OpenCV 录像（无音频）", file=sys.stderr)
         self.running = True
         self.thread = threading.Thread(target=self._record_loop, daemon=True)
         self.thread.start()
         return True
     
     def _record_loop(self):
-        """录制循环"""
+        """OpenCV 录制循环（无音频）"""
         try:
             # 获取屏幕尺寸
             first_frame = ImageGrab.grab()
@@ -157,12 +263,24 @@ class ScreenRecorder:
     
     def stop(self):
         """停止录制"""
-        self.running = False
-        if self.thread:
-            self.thread.join(timeout=2)
-        if self.writer:
-            self.writer.release()
-            self.writer = None
+        if self._use_ffmpeg and self.ffmpeg_proc:
+            # 发送 'q' 命令给 ffmpeg 优雅退出
+            try:
+                self.ffmpeg_proc.communicate(input=b'q', timeout=5)
+            except subprocess.TimeoutExpired:
+                self.ffmpeg_proc.terminate()
+                self.ffmpeg_proc.wait(timeout=3)
+            except Exception:
+                self.ffmpeg_proc.terminate()
+            self.ffmpeg_proc = None
+            print("[INFO] ffmpeg 录像已停止", file=sys.stderr)
+        else:
+            self.running = False
+            if self.thread:
+                self.thread.join(timeout=2)
+            if self.writer:
+                self.writer.release()
+                self.writer = None
 
 
 def _convert_mp4_to_webm(mp4_path, webm_path, log):
@@ -302,14 +420,60 @@ def _get_coords(step):
 
 
 def _check_window_alive(app, log):
-    """检查目标程序窗口是否还存在"""
+    """检查目标程序窗口是否还存在
+    
+    处理多窗口情况：当应用有多个窗口时，app.window() 会抛出异常。
+    改为检查进程是否仍在运行，以及是否有可见窗口。
+    """
     try:
-        win = app.window()
-        if win and win.is_visible():
-            return True
+        # 方法1: 检查进程是否还在
+        if hasattr(app, 'process') and app.process:
+            import psutil
+            try:
+                proc = psutil.Process(app.process)
+                if not proc.is_running():
+                    log("ERROR", "目标程序进程已终止")
+                    return False
+            except (psutil.NoSuchProcess, ImportError):
+                pass
+        
+        # 方法2: 尝试获取任意可见窗口
+        try:
+            # 使用 top_window() 获取顶层窗口
+            win = app.top_window()
+            if win and win.is_visible():
+                return True
+        except Exception:
+            pass
+        
+        # 方法3: 检查所有窗口，只要有可见窗口就认为程序活着
+        try:
+            windows = app.windows()
+            for win in windows:
+                try:
+                    if win.is_visible():
+                        return True
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        
+        # 如果进程还在但没有可见窗口，也返回True（可能是最小化了）
+        if hasattr(app, 'process') and app.process:
+            import psutil
+            try:
+                proc = psutil.Process(app.process)
+                if proc.is_running():
+                    log("DEBUG", "进程仍在运行但无可见窗口")
+                    return True
+            except (psutil.NoSuchProcess, ImportError):
+                pass
+        
+        return False
     except Exception as e:
-        log("ERROR", f"目标程序窗口已关闭或无响应: {e}")
-    return False
+        log("WARN", f"窗口检查异常: {e}")
+        # 异常时保守地返回True，避免误判
+        return True
 
 
 def _run_ai_assertion(app, step, log, ai_config, project=None):
@@ -395,9 +559,9 @@ def _execute_step(app, step, log, is_ai_mode=False, ai_config=None, project=None
         return False
     
     if delay > 0:
-        delay = min(delay, 10000) / 1000.0
-        log("DEBUG", f"等待 {delay}s")
-        time.sleep(delay)
+        delay_sec = min(int(delay), 10000) / 1000.0
+        log("INFO", f"等待 {delay} ms（录制间隔）")
+        time.sleep(delay_sec)
     
     coords = _get_coords(step)
     if not coords:
