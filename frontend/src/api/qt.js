@@ -38,8 +38,9 @@ export function updateQtTestCase(id, data) {
   return request.put(`/qt/testcases/${id}`, data)
 }
 
-export function deleteQtTestCase(id) {
-  return request.delete(`/qt/testcases/${id}`)
+export function deleteQtTestCase(id, confirm = false) {
+  const url = confirm ? `/qt/testcases/${id}?confirm=true` : `/qt/testcases/${id}`
+  return request.delete(url)
 }
 
 export function executeQtTestCase(id) {

@@ -1,6 +1,7 @@
 """Application factory."""
 import os
-from flask import Flask, send_from_directory
+from flask import Flask, send_from_directory, abort
+from werkzeug.exceptions import NotFound
 from dotenv import load_dotenv
 
 from app.config import get_config, config_by_name
@@ -105,7 +106,10 @@ def create_app(config_name: str | None = None) -> Flask:
     _qt_screenshot_dir = os.path.join(_backend_root, "static", "qt_executions")
     @app.route("/static/qt_executions/<path:path>")
     def serve_qt_execution_static(path):
-        return send_from_directory(_qt_screenshot_dir, path)
+        try:
+            return send_from_directory(_qt_screenshot_dir, path)
+        except NotFound:
+            abort(404)
 
     return app
 

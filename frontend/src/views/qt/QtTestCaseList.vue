@@ -302,11 +302,32 @@ async function runCaseAI(row) {
 }
 
 async function handleDelete(row) {
-  await ElMessageBox.confirm('确定删除该用例？')
-  await deleteQtTestCase(row.id)
-  ElMessage.success('已删除')
-  const res = await getQtTestCases({ qt_project_id: projectId.value })
-  list.value = res.data?.data ?? res.data ?? []
+  try {
+    // 先获取关联数据统计
+    const res = await deleteQtTestCase(row.id)
+    const data = res.data?.data ?? res.data
+    
+    if (data.require_confirm) {
+      // 需要确认
+      await ElMessageBox.confirm(
+        data.message,
+        '确认删除',
+        { confirmButtonText: '确认删除', cancelButtonText: '取消', type: 'warning' }
+      )
+      // 用户确认后，执行真正删除
+      await deleteQtTestCase(row.id, true)
+      ElMessage.success('已删除')
+    } else if (data.deleted) {
+      ElMessage.success('已删除')
+    }
+    // 刷新列表
+    const listRes = await getQtTestCases({ qt_project_id: projectId.value })
+    list.value = listRes.data?.data ?? listRes.data ?? []
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') {
+      ElMessage.error(e?.response?.data?.message || e?.message || '删除失败')
+    }
+  }
 }
 
 // 批量执行

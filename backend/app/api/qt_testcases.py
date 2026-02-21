@@ -5,7 +5,7 @@ from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
 
 from app.extensions import db
-from app.models import QtProject, QtTestCase, QtExecutionRecord
+from app.models import QtProject, QtTestCase, QtExecutionRecord, QtBatchRunItem
 from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid
 from app.utils.qt_validators import validate_qt_steps
@@ -122,12 +122,35 @@ class QtTestCaseDetail(Resource):
 
     @jwt_required()
     def delete(self, case_id):
+        """删除 Qt 测试用例。需要 confirm=true 参数确认删除。
+        无 confirm 参数时返回关联数据统计。
+        """
         tc, err = _case_for_org(case_id)
         if err:
             return api_error(err), 404
+        
+        # 统计关联数据
+        execution_count = QtExecutionRecord.query.filter_by(qt_testcase_id=tc.id).count()
+        batch_item_count = QtBatchRunItem.query.filter_by(qt_testcase_id=tc.id).count()
+        
+        # 如果没有确认，返回关联数据统计
+        confirm = request.args.get("confirm", "").lower() == "true"
+        if not confirm:
+            return api_success({
+                "require_confirm": True,
+                "message": f"该用例有 {execution_count} 条执行记录、{batch_item_count} 条批量执行记录，确认删除？",
+                "execution_count": execution_count,
+                "batch_item_count": batch_item_count,
+            })
+        
+        # 确认删除：将批量执行项的 qt_testcase_id 置为 NULL（保留执行历史）
+        QtBatchRunItem.query.filter_by(qt_testcase_id=tc.id).update({"qt_testcase_id": None})
+        # 删除执行记录（会级联删除日志和截图）
+        QtExecutionRecord.query.filter_by(qt_testcase_id=tc.id).delete()
+        # 删除用例
         db.session.delete(tc)
         db.session.commit()
-        return api_success(message="Deleted"), 200
+        return api_success({"message": "Deleted", "deleted": True})
 
 
 @ns.route("/<string:case_id>/execute")
