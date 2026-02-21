@@ -297,8 +297,8 @@
     <!-- 批量执行配置对话框 -->
     <el-dialog
       v-model="batchConfigVisible"
-      title="全部执行配置"
-      width="400px"
+      title="批量执行配置"
+      width="640px"
       :close-on-click-modal="!batchRunning"
     >
       <div class="batch-config-form">
@@ -316,11 +316,57 @@
             <el-radio value="skip">跳过错误</el-radio>
           </el-radio-group>
         </div>
+        <div class="config-row">
+          <div class="config-label-row">
+            <span class="config-label">用例列表</span>
+            <div class="config-actions">
+              <el-checkbox v-model="batchSelectAll" @change="handleBatchSelectAll">全选</el-checkbox>
+              <span class="selected-count">已选 {{ selectedBatchCases.length }} 个</span>
+            </div>
+          </div>
+          <div class="batch-case-list">
+            <div
+              v-for="(item, index) in batchCaseList"
+              :key="item.id"
+              :class="['batch-case-item', { selected: item.selected }]"
+            >
+              <el-checkbox v-model="item.selected" @change="updateBatchSelectAll" />
+              <span class="case-order">{{ index + 1 }}</span>
+              <span class="case-name-text">{{ item.name }}</span>
+              <span class="case-step-count">{{ item.steps_count || 0 }} 步</span>
+              <div class="case-order-btns">
+                <el-button
+                  size="small"
+                  :disabled="index === 0"
+                  @click="moveBatchCase(index, -1)"
+                  text
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 15l-6-6-6 6"/>
+                  </svg>
+                </el-button>
+                <el-button
+                  size="small"
+                  :disabled="index === batchCaseList.length - 1"
+                  @click="moveBatchCase(index, 1)"
+                  text
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M6 9l6 6 6-6"/>
+                  </svg>
+                </el-button>
+              </div>
+            </div>
+            <div v-if="!batchCaseList.length" class="empty-cases">
+              暂无用例
+            </div>
+          </div>
+        </div>
       </div>
       <template #footer>
         <el-button @click="batchConfigVisible = false">取消</el-button>
-        <el-button type="primary" :loading="batchRunning" @click="confirmBatchAndRun">
-          开始执行
+        <el-button type="primary" :loading="batchRunning" :disabled="selectedBatchCases.length === 0" @click="confirmBatchAndRun">
+          开始执行 ({{ selectedBatchCases.length }} 个用例)
         </el-button>
       </template>
     </el-dialog>
@@ -387,6 +433,39 @@ const batchResults = ref([])
 const batchProcessRef = ref(null)
 const batchLogRef = ref(null)
 let batchPollTimer = null
+
+// 批量执行用例列表
+const batchCaseList = ref([])
+const batchSelectAll = ref(true)
+
+// 已选中的用例
+const selectedBatchCases = computed(() => {
+  return batchCaseList.value.filter(item => item.selected)
+})
+
+// 移动用例顺序
+function moveBatchCase(index, direction) {
+  const newIndex = index + direction
+  if (newIndex < 0 || newIndex >= batchCaseList.value.length) return
+  const list = [...batchCaseList.value]
+  const temp = list[index]
+  list[index] = list[newIndex]
+  list[newIndex] = temp
+  batchCaseList.value = list
+}
+
+// 全选/取消全选
+function handleBatchSelectAll(val) {
+  batchCaseList.value.forEach(item => {
+    item.selected = val
+  })
+}
+
+// 更新全选状态
+function updateBatchSelectAll() {
+  const all = batchCaseList.value.every(item => item.selected)
+  batchSelectAll.value = all
+}
 
 const batchRunsLink = computed(() => `/qt/projects/${projectId.value}/batch-runs`)
 
@@ -527,6 +606,12 @@ async function handleDelete(row) {
 // 批量执行
 function openBatchConfigDialog() {
   if (!list.value.length || batchRunning.value) return
+  // 初始化用例列表，全部默认选中
+  batchCaseList.value = list.value.map(item => ({
+    ...item,
+    selected: true
+  }))
+  batchSelectAll.value = true
   batchConfigVisible.value = true
 }
 
@@ -568,7 +653,7 @@ function pollUntilFinished(executionId, maxWaitMs = 600000) {
 }
 
 async function confirmBatchAndRun() {
-  const cases = list.value || []
+  const cases = selectedBatchCases.value
   if (!cases.length || batchRunning.value) return
   
   batchConfigVisible.value = false
@@ -1211,6 +1296,58 @@ function exportBatchReport() {
 /* 批量执行样式 */
 .batch-config-form .config-row { margin-bottom: 16px; }
 .batch-config-form .config-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+.batch-config-form .config-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.batch-config-form .config-label-row .config-label { margin-bottom: 0; }
+.batch-config-form .config-actions { display: flex; align-items: center; gap: 12px; }
+.batch-config-form .selected-count { font-size: 12px; color: var(--text-secondary); }
+.batch-case-list {
+  max-height: 320px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--page-bg);
+}
+.batch-case-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--card-bg);
+  transition: background 0.15s ease;
+}
+.batch-case-item:last-child { border-bottom: none; }
+.batch-case-item.selected { background: var(--primary-bg); }
+.batch-case-item:hover { background: var(--hover-bg); }
+.batch-case-item .case-order {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--page-bg);
+  border-radius: 4px;
+}
+.batch-case-item .case-name-text {
+  flex: 1;
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.batch-case-item .case-step-count { font-size: 12px; color: var(--text-secondary); }
+.batch-case-item .case-order-btns { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s ease; }
+.batch-case-item:hover .case-order-btns { opacity: 1; }
+.empty-cases { padding: 24px; text-align: center; font-size: 13px; color: var(--text-secondary); }
 
 .batch-drawer { display: flex; flex-direction: column; gap: 16px; }
 .batch-progress { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: var(--el-fill-color-light); border-radius: 6px; }
