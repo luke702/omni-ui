@@ -317,6 +317,19 @@
           </el-radio-group>
         </div>
         <div class="config-row">
+          <span class="config-label">执行速度</span>
+          <el-radio-group v-model="batchFastMode">
+            <el-radio value="normal">正常速度</el-radio>
+            <el-radio value="fast">快速执行</el-radio>
+          </el-radio-group>
+        </div>
+        <div class="config-row">
+          <span class="config-label">步骤间隔</span>
+          <el-input-number v-model="batchStepDelay" :min="0" :max="10" :step="0.5" :precision="1" style="width: 120px" />
+          <span class="config-unit">秒</span>
+          <div class="config-hint">每步执行前的基础等待时间，让目标程序有足够响应时间</div>
+        </div>
+        <div class="config-row">
           <div class="config-label-row">
             <span class="config-label">用例列表</span>
             <div class="config-actions">
@@ -420,6 +433,8 @@ const totalSteps = computed(() => {
 // 批量执行状态
 const batchStrategy = ref('stop')
 const batchExecutionMode = ref('traditional')
+const batchFastMode = ref('fast') // 默认快速执行
+const batchStepDelay = ref(1) // 默认1秒步骤间隔
 const batchConfigVisible = ref(false)
 const batchDrawerVisible = ref(false)
 const currentBatchRunId = ref(null)
@@ -542,7 +557,7 @@ async function createCase() {
 
 async function runCase(row) {
   try {
-    const res = await executeQtTestCase(row.id)
+    const res = await executeQtTestCase(row.id, true, 1) // 默认快速执行，1秒间隔
     const data = res.data?.data ?? res.data
     const eid = data?.execution_id
     if (eid) {
@@ -559,7 +574,7 @@ async function runCase(row) {
 
 async function runCaseAI(row) {
   try {
-    const res = await executeQtTestCaseAI(row.id)
+    const res = await executeQtTestCaseAI(row.id, true, 1) // 默认快速执行，1秒间隔
     const data = res.data?.data ?? res.data
     const eid = data?.execution_id
     if (eid) {
@@ -695,9 +710,11 @@ async function confirmBatchAndRun() {
       
       try {
         // 根据执行类型选择不同的API
+        const isFastMode = batchFastMode.value === 'fast'
+        const stepDelay = batchStepDelay.value
         const res = isAIMode 
-          ? await executeQtTestCaseAI(tc.id)
-          : await executeQtTestCase(tc.id)
+          ? await executeQtTestCaseAI(tc.id, isFastMode, stepDelay)
+          : await executeQtTestCase(tc.id, isFastMode, stepDelay)
         executionId = res.data?.data?.execution_id ?? res.data?.execution_id
         
         if (!executionId) {
@@ -727,7 +744,23 @@ async function confirmBatchAndRun() {
       }
     }
 
-    // 更新批量执行记录
+    // 先获取每条执行记录的详情（开始时间、结束时间、错误信息），再更新批量执行记录，这样报告页能显示完整数据
+    for (let i = 0; i < batchResults.value.length; i++) {
+      const result = batchResults.value[i];
+      if (result.executionId) {
+        try {
+          const detailRes = await getQtExecution(result.executionId);
+          const executionDetail = detailRes.data?.data || detailRes.data;
+          result.start_time = executionDetail.start_time;
+          result.end_time = executionDetail.end_time;
+          result.error_message = executionDetail.error_message || result.error_message;
+        } catch (e) {
+          console.warn('获取执行详情失败:', e);
+        }
+      }
+    }
+
+    // 更新批量执行记录（含 start_time、end_time、error_message，报告页从接口拉取时才有值）
     if (currentBatchRunId.value) {
       await updateQtBatchRun(currentBatchRunId.value, {
         status: 'completed',
@@ -740,6 +773,8 @@ async function confirmBatchAndRun() {
           testcase_name: r.name,
           execution_id: r.executionId,
           status: r.status,
+          start_time: r.start_time,
+          end_time: r.end_time,
           error_message: r.error_message,
         })),
       })
@@ -1296,6 +1331,8 @@ function exportBatchReport() {
 /* 批量执行样式 */
 .batch-config-form .config-row { margin-bottom: 16px; }
 .batch-config-form .config-label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 8px; }
+.batch-config-form .config-hint { font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+.batch-config-form .config-unit { font-size: 13px; color: var(--text-secondary); margin-left: 8px; }
 .batch-config-form .config-label-row {
   display: flex;
   align-items: center;

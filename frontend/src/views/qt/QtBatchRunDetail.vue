@@ -132,7 +132,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getQtBatchRun } from '@/api/qt'
+import { getQtBatchRun, getQtExecution } from '@/api/qt'
 import { buildQtReportHtml, downloadReport } from '@/utils/executionReport'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
@@ -165,7 +165,22 @@ async function loadDetail() {
     const res = await getQtBatchRun(runId)
     const data = res.data?.data ?? res.data
     detailData.value = data
-    detailItems.value = data.items || []
+    let items = data.items || []
+    // 旧数据可能未保存 start_time/end_time/error_message，有 execution_id 时从执行详情补全
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]
+      if (it.execution_id && (!it.start_time || !it.end_time)) {
+        try {
+          const er = await getQtExecution(it.execution_id)
+          const ex = er.data?.data ?? er.data
+          if (ex) {
+            items = [...items]
+            items[i] = { ...it, start_time: it.start_time || ex.start_time, end_time: it.end_time || ex.end_time, error_message: it.error_message || ex.error_message }
+          }
+        } catch (_) {}
+      }
+    }
+    detailItems.value = items
   } catch (e) {
     console.error('获取报告失败', e)
     ElMessage.error('获取报告失败')

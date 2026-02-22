@@ -352,6 +352,9 @@ def _patch_status(execution_id, status, error, video_url=None):
         data = {"runner_id": RUNNER_ID, "status": status, "error_message": error}
         if video_url:
             data["video_url"] = video_url
+        # 总是设置结束时间
+        from datetime import datetime
+        data["end_time"] = datetime.now().isoformat()
         r = requests.patch(
             f"{BASE_URL}/api/v1/qt/runners/executions/{execution_id}",
             headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
@@ -536,7 +539,7 @@ def _run_ai_assertion(app, step, log, ai_config, project=None):
         return False
 
 
-def _execute_step(app, step, log, is_ai_mode=False, ai_config=None, project=None):
+def _execute_step(app, step, log, is_ai_mode=False, ai_config=None, project=None, fast_mode=False, step_delay=1.0):
     """执行单个步骤
     
     Args:
@@ -546,6 +549,8 @@ def _execute_step(app, step, log, is_ai_mode=False, ai_config=None, project=None
         is_ai_mode: 是否为AI执行模式
         ai_config: AI配置 {openai_base_url, api_key}
         project: 项目信息字典（用于解析相对URL）
+        fast_mode: 快速执行模式，跳过录制间隔
+        step_delay: 步骤间隔时间（秒），每步执行前的全局等待时间
     """
     action = step.get("action", "").strip()
     value = step.get("value", "")
@@ -558,9 +563,21 @@ def _execute_step(app, step, log, is_ai_mode=False, ai_config=None, project=None
         log("ERROR", "目标程序已关闭，无法继续执行")
         return False
     
-    if delay > 0:
+    # 全局步骤间隔：每步执行前的基础等待时间
+    if step_delay > 0:
+        log("DEBUG", f"步骤间隔: {step_delay}秒")
+        time.sleep(step_delay)
+    
+    # 快速执行模式：跳过录制间隔等待
+    if delay > 0 and not fast_mode:
         delay_sec = min(int(delay), 10000) / 1000.0
         log("INFO", f"等待 {delay} ms（录制间隔）")
+        time.sleep(delay_sec)
+    elif delay > 0 and fast_mode:
+        # 快速模式：最多等待 1000ms
+        delay_sec = min(int(delay), 1000) / 1000.0
+        if delay_sec > 0.1:
+            log("DEBUG", f"快速模式：跳过录制间隔 {delay}ms，仅等待 {int(delay_sec*1000)}ms")
         time.sleep(delay_sec)
     
     coords = _get_coords(step)
@@ -786,6 +803,12 @@ def _run_task(task):
     app_path = (project.get("app_path") or "").strip()
     work_dir = (project.get("working_dir") or "").strip()
     
+    # 快速执行模式
+    fast_mode = task.get("fast_mode", False)
+    
+    # 步骤间隔时间
+    step_delay = float(task.get("step_delay", 1.0))
+    
     # AI执行模式
     is_ai_mode = task.get("execution_mode") == "ai"
     ai_config = None
@@ -882,7 +905,7 @@ def _run_task(task):
                     if is_ai_mode and step.get("ai_assertion"):
                         log("DEBUG", f"步骤 {step_num} 有AI断言: {step.get('ai_assertion', '')[:50]}...")
                     
-                    success = _execute_step(app, step, log, is_ai_mode=is_ai_mode, ai_config=ai_config, project=project)
+                    success = _execute_step(app, step, log, is_ai_mode=is_ai_mode, ai_config=ai_config, project=project, fast_mode=fast_mode, step_delay=step_delay)
                     
                     # 截图
                     img = _capture_screenshot()

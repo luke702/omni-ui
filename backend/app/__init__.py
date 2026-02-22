@@ -1,5 +1,6 @@
 """Application factory."""
 import os
+import logging
 from flask import Flask, send_from_directory, abort
 from werkzeug.exceptions import NotFound
 from dotenv import load_dotenv
@@ -16,6 +17,11 @@ def create_app(config_name: str | None = None) -> Flask:
     app = Flask(__name__)
     config_class = config_by_name.get(config_name, get_config()) if config_name else get_config()
     app.config.from_object(config_class)
+    
+    # 配置日志级别
+    log_level = getattr(logging, app.config.get('LOG_LEVEL', 'INFO'))
+    logging.basicConfig(level=log_level)
+    app.logger.setLevel(log_level)
 
     db.init_app(app)
     migrate.init_app(app, db)

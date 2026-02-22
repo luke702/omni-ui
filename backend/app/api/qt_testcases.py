@@ -157,15 +157,22 @@ class QtTestCaseDetail(Resource):
 class QtTestCaseExecute(Resource):
     @jwt_required()
     def post(self, case_id):
-        """Create Qt execution record (pending). Runner will pick up and run."""
+        """Create Qt execution record (pending). Runner will pick up and run.
+        Body: { fast_mode?: boolean, step_delay?: float }
+        """
         tc, err = _case_for_org(case_id)
         if err:
             return api_error(err), 404
+        data = request.get_json() or {}
+        fast_mode = data.get("fast_mode", False)
+        step_delay = float(data.get("step_delay", 1.0))
         rec = QtExecutionRecord(
             org_id=tc.org_id,
             qt_testcase_id=tc.id,
             status="pending",
             execution_mode="traditional",
+            fast_mode=bool(fast_mode),
+            step_delay=step_delay,
         )
         db.session.add(rec)
         db.session.commit()
@@ -176,15 +183,22 @@ class QtTestCaseExecute(Resource):
 class QtTestCaseExecuteAI(Resource):
     @jwt_required()
     def post(self, case_id):
-        """Create Qt execution record in AI mode. Runner will execute with AI assertions."""
+        """Create Qt execution record in AI mode. Runner will execute with AI assertions.
+        Body: { fast_mode?: boolean, step_delay?: float }
+        """
         tc, err = _case_for_org(case_id)
         if err:
             return api_error(err), 404
+        data = request.get_json() or {}
+        fast_mode = data.get("fast_mode", False)
+        step_delay = float(data.get("step_delay", 1.0))
         rec = QtExecutionRecord(
             org_id=tc.org_id,
             qt_testcase_id=tc.id,
             status="pending",
             execution_mode="ai",
+            fast_mode=bool(fast_mode),
+            step_delay=step_delay,
         )
         db.session.add(rec)
         db.session.commit()

@@ -43,12 +43,12 @@ export function deleteQtTestCase(id, confirm = false) {
   return request.delete(url)
 }
 
-export function executeQtTestCase(id) {
-  return request.post(`/qt/testcases/${id}/execute`)
+export function executeQtTestCase(id, fastMode = false, stepDelay = 1) {
+  return request.post(`/qt/testcases/${id}/execute`, { fast_mode: fastMode, step_delay: stepDelay })
 }
 
-export function executeQtTestCaseAI(id) {
-  return request.post(`/qt/testcases/${id}/execute-ai`)
+export function executeQtTestCaseAI(id, fastMode = false, stepDelay = 1) {
+  return request.post(`/qt/testcases/${id}/execute-ai`, { fast_mode: fastMode, step_delay: stepDelay })
 }
 
 /** Qt 录制 */

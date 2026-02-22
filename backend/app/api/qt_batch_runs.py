@@ -17,6 +17,19 @@ def _org_id():
     return get_jwt().get("org_id")
 
 
+def _parse_dt(s):
+    """解析 ISO 时间字符串，支持 Z 后缀（兼容前端 JS 的 toISOString）"""
+    if s is None or s == "":
+        return None
+    if isinstance(s, datetime):
+        return s
+    s = str(s).strip().replace("Z", "+00:00")
+    try:
+        return datetime.fromisoformat(s)
+    except ValueError:
+        return None
+
+
 @ns.route("")
 class QtBatchRunList(Resource):
     @jwt_required()
@@ -117,25 +130,33 @@ class QtBatchRunDetail(Resource):
         if "failed_count" in data:
             run.failed_count = data["failed_count"]
         
-        # 更新items
+        # 更新 items：先删除旧项再写入新项（与 batch_runs 一致，保证开始时间/结束时间/错误信息被正确覆盖）
         items_data = data.get("items", [])
-        for item_data in items_data:
-            testcase_id = item_data.get("testcase_id") or item_data.get("qt_testcase_id")
-            if testcase_id:
+        if items_data is not None and isinstance(items_data, list):
+            QtBatchRunItem.query.filter_by(batch_run_id=rid).delete()
+            for item_data in items_data:
+                testcase_id = item_data.get("testcase_id") or item_data.get("qt_testcase_id")
+                if not testcase_id:
+                    continue
                 try:
                     testcase_id = uuid.UUID(testcase_id)
-                except ValueError:
+                except (ValueError, TypeError):
                     continue
-                
+                execution_id = None
+                if item_data.get("execution_id"):
+                    try:
+                        execution_id = uuid.UUID(str(item_data["execution_id"]))
+                    except (ValueError, TypeError):
+                        pass
                 item = QtBatchRunItem(
                     batch_run_id=rid,
                     qt_testcase_id=testcase_id,
                     testcase_name=item_data.get("testcase_name", ""),
-                    execution_id=uuid.UUID(item_data["execution_id"]) if item_data.get("execution_id") else None,
-                    status=item_data.get("status", "pending"),
+                    execution_id=execution_id,
+                    status=item_data.get("status", "pending") or "pending",
                     error_message=item_data.get("error_message"),
-                    start_time=datetime.fromisoformat(item_data["start_time"]) if item_data.get("start_time") else None,
-                    end_time=datetime.fromisoformat(item_data["end_time"]) if item_data.get("end_time") else None,
+                    start_time=_parse_dt(item_data.get("start_time")),
+                    end_time=_parse_dt(item_data.get("end_time")),
                 )
                 db.session.add(item)
         

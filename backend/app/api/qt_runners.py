@@ -177,6 +177,8 @@ class QtRunnerTasks(Resource):
             task_data = {
                 "execution_id": str(rec.id),
                 "execution_mode": rec.execution_mode or "traditional",  # 添加执行模式
+                "fast_mode": bool(rec.fast_mode),  # 快速执行模式
+                "step_delay": float(rec.step_delay or 1.0),  # 步骤间隔时间
                 "testcase": {
                     "id": str(tc.id),
                     "name": tc.name,

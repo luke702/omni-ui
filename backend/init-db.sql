@@ -181,6 +181,8 @@ CREATE TABLE IF NOT EXISTS qt_execution_records (
     status VARCHAR(20) NOT NULL DEFAULT 'pending',
     runner_id VARCHAR(100),
     execution_mode VARCHAR(20) DEFAULT 'traditional',
+    fast_mode BOOLEAN DEFAULT FALSE,  -- 快速执行模式，跳过录制间隔
+    step_delay FLOAT DEFAULT 1.0,   -- 步骤间隔时间（秒）
     start_time TIMESTAMP,
     end_time TIMESTAMP,
     error_message TEXT,

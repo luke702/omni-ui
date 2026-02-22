@@ -135,7 +135,6 @@
             <span v-else class="muted">—</span>
             <el-button type="primary" link size="small" class="assert-edit-btn" @click="openAssertionDialog(s, i)">AI断言</el-button>
           
-            <el-button type="info" link size="small" @click="showStepDetail(s)">详情</el-button>
             <el-dropdown v-if="!isAssertAction(s.action)" trigger="click">
               <el-button type="primary" link size="small">+断言</el-button>
               <template #dropdown>
@@ -146,6 +145,7 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
+            <el-button type="info" link size="small" @click="showStepDetail(s)">详情</el-button>
             <el-button type="danger" link size="small" @click="removeStep(i)">删除</el-button>
           </span>
         </li>

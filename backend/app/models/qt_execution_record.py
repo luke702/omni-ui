@@ -14,6 +14,8 @@ class QtExecutionRecord(db.Model):
     status = db.Column(db.String(20), nullable=False, default="pending")
     runner_id = db.Column(db.String(100))
     execution_mode = db.Column(db.String(20), default="traditional")  # traditional | ai
+    fast_mode = db.Column(db.Boolean, default=False)  # 快速执行模式，跳过录制间隔
+    step_delay = db.Column(db.Float, default=1.0)  # 步骤间隔时间（秒）
     start_time = db.Column(db.DateTime)
     end_time = db.Column(db.DateTime)
     error_message = db.Column(db.Text)
