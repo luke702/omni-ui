@@ -36,10 +36,10 @@ CREATE TABLE IF NOT EXISTS users (
 -- 分类表
 CREATE TABLE IF NOT EXISTS categories (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id),
     name VARCHAR(100) NOT NULL,
     description TEXT,
-    parent_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    parent_id UUID REFERENCES categories(id),
     level INTEGER DEFAULT 0,
     sort_order INTEGER DEFAULT 0,
     is_active BOOLEAN DEFAULT TRUE,
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS categories (
 -- LLM Provider 配置表
 CREATE TABLE IF NOT EXISTS llm_configs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id),
     provider_id VARCHAR(50) NOT NULL,
     provider_name VARCHAR(100),
     model_type VARCHAR(50),
@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS llm_configs (
 -- 提示词模板配置表
 CREATE TABLE IF NOT EXISTS prompt_configs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id),
     name VARCHAR(100) NOT NULL,
     prompt_type VARCHAR(50),
     content TEXT,
@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS prompt_configs (
 -- 导入任务表（Excel 导入进度追踪）
 CREATE TABLE IF NOT EXISTS import_tasks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    org_id UUID NOT NULL REFERENCES organizations(id),
     name VARCHAR(255) NOT NULL,
     file_name VARCHAR(255) NOT NULL,
     import_mode VARCHAR(20) DEFAULT 'smart',
@@ -136,7 +136,7 @@ CREATE TABLE IF NOT EXISTS test_cases (
     project_id UUID NOT NULL REFERENCES projects(id),
     name VARCHAR(200) NOT NULL,
     remark TEXT,
-    steps JSONB NOT NULL DEFAULT '[]',
+    steps JSON NOT NULL,
     category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
     tags JSONB DEFAULT '[]'::jsonb,
     prompt_config TEXT,
@@ -192,7 +192,7 @@ CREATE TABLE IF NOT EXISTS batch_runs (
 -- 批量执行项表
 CREATE TABLE IF NOT EXISTS batch_run_items (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    batch_run_id UUID NOT NULL REFERENCES batch_runs(id) ON DELETE CASCADE,
+    batch_run_id UUID NOT NULL REFERENCES batch_runs(id),
     testcase_id UUID REFERENCES test_cases(id),
     testcase_name VARCHAR(200) NOT NULL DEFAULT '',
     execution_id UUID,
@@ -210,7 +210,7 @@ CREATE TABLE IF NOT EXISTS recording_sessions (
     project_id UUID NOT NULL REFERENCES projects(id),
     created_by UUID REFERENCES users(id),
     status VARCHAR(32) NOT NULL DEFAULT 'recording',
-    steps JSONB NOT NULL DEFAULT '[]',
+    steps JSON NOT NULL,
     started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     stopped_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -255,7 +255,7 @@ CREATE TABLE IF NOT EXISTS qt_test_cases (
     qt_project_id UUID NOT NULL REFERENCES qt_projects(id) ON DELETE CASCADE,
     name VARCHAR(200) NOT NULL,
     remark TEXT,
-    steps JSONB NOT NULL DEFAULT '[]',
+    steps JSON NOT NULL,
     prompt_config TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP
@@ -269,8 +269,8 @@ CREATE TABLE IF NOT EXISTS qt_execution_records (
     status VARCHAR(20) NOT NULL DEFAULT 'pending',
     runner_id VARCHAR(100),
     execution_mode VARCHAR(20) DEFAULT 'traditional',
-    fast_mode BOOLEAN DEFAULT FALSE,  -- 快速执行模式，跳过录制间隔
-    step_delay FLOAT DEFAULT 1.0,   -- 步骤间隔时间（秒）
+    fast_mode BOOLEAN DEFAULT FALSE,
+    step_delay FLOAT DEFAULT 1.0,
     start_time TIMESTAMP,
     end_time TIMESTAMP,
     error_message TEXT,
@@ -286,7 +286,7 @@ CREATE TABLE IF NOT EXISTS qt_execution_logs (
     level VARCHAR(20) NOT NULL DEFAULT 'INFO',
     message TEXT,
     tool VARCHAR(100),
-    detail JSONB,
+    detail JSON,
     timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -306,7 +306,7 @@ CREATE TABLE IF NOT EXISTS qt_recording_sessions (
     qt_project_id UUID NOT NULL REFERENCES qt_projects(id) ON DELETE CASCADE,
     created_by UUID REFERENCES users(id),
     status VARCHAR(32) NOT NULL DEFAULT 'recording',
-    steps JSONB NOT NULL DEFAULT '[]',
+    steps JSON NOT NULL,
     recorder_pid INTEGER,
     started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     stopped_at TIMESTAMP,
@@ -343,6 +343,16 @@ CREATE TABLE IF NOT EXISTS qt_batch_run_items (
     start_time TIMESTAMP,
     end_time TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ============================================
+-- 迁移追踪表
+-- ============================================
+
+-- 迁移脚本执行记录表
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    script_name VARCHAR(255) NOT NULL PRIMARY KEY,
+    applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ============================================
@@ -417,6 +427,8 @@ COMMENT ON COLUMN qt_projects.llm_config_id IS '关联的 LLM 配置 ID';
 COMMENT ON COLUMN qt_test_cases.prompt_config IS '用例级别的提示词配置';
 
 COMMENT ON COLUMN qt_execution_records.execution_mode IS '执行模式：traditional=传统执行，ai=AI执行';
+COMMENT ON COLUMN qt_execution_records.fast_mode IS '快速执行模式，跳过录制间隔';
+COMMENT ON COLUMN qt_execution_records.step_delay IS '步骤间隔时间（秒）';
 COMMENT ON COLUMN qt_execution_records.video_url IS '执行过程录像URL';
 
 COMMENT ON COLUMN qt_batch_runs.execution_mode IS '执行模式：traditional=传统执行，ai=AI执行';
