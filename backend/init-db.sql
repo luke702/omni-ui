@@ -30,6 +30,88 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- ============================================
+-- 分类管理
+-- ============================================
+
+-- 分类表
+CREATE TABLE IF NOT EXISTS categories (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    description TEXT,
+    parent_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    level INTEGER DEFAULT 0,
+    sort_order INTEGER DEFAULT 0,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);
+
+-- ============================================
+-- LLM 配置管理
+-- ============================================
+
+-- LLM Provider 配置表
+CREATE TABLE IF NOT EXISTS llm_configs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    provider_id VARCHAR(50) NOT NULL,
+    provider_name VARCHAR(100),
+    model_type VARCHAR(50),
+    base_url VARCHAR(500),
+    model VARCHAR(100),
+    api_keys_encrypted JSONB,
+    temperature FLOAT DEFAULT 0.7,
+    max_tokens INTEGER DEFAULT 4096,
+    rate_limit INTEGER DEFAULT 2,
+    is_active BOOLEAN DEFAULT TRUE,
+    is_default BOOLEAN DEFAULT FALSE,
+    current_key_index INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);
+
+-- 提示词模板配置表
+CREATE TABLE IF NOT EXISTS prompt_configs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    prompt_type VARCHAR(50),
+    content TEXT,
+    is_default BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);
+
+-- ============================================
+-- 导入任务管理
+-- ============================================
+
+-- 导入任务表（Excel 导入进度追踪）
+CREATE TABLE IF NOT EXISTS import_tasks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    import_mode VARCHAR(20) DEFAULT 'smart',
+    status VARCHAR(50) DEFAULT 'pending',
+    total_rows INTEGER DEFAULT 0,
+    processed_rows INTEGER DEFAULT 0,
+    success_rows INTEGER DEFAULT 0,
+    failed_rows INTEGER DEFAULT 0,
+    current_batch INTEGER DEFAULT 0,
+    total_batches INTEGER DEFAULT 0,
+    progress_percentage FLOAT DEFAULT 0.0,
+    import_options JSONB,
+    error_log JSONB,
+    result_summary JSONB,
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);
+
+-- ============================================
 -- Web 自动化表
 -- ============================================
 
@@ -43,6 +125,7 @@ CREATE TABLE IF NOT EXISTS projects (
     description TEXT,
     openai_base_url VARCHAR(500),
     api_key_encrypted TEXT,
+    llm_config_id UUID REFERENCES llm_configs(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -54,6 +137,9 @@ CREATE TABLE IF NOT EXISTS test_cases (
     name VARCHAR(200) NOT NULL,
     remark TEXT,
     steps JSONB NOT NULL DEFAULT '[]',
+    category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    tags JSONB DEFAULT '[]'::jsonb,
+    prompt_config TEXT,
     created_by UUID REFERENCES users(id),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP
@@ -158,6 +244,7 @@ CREATE TABLE IF NOT EXISTS qt_projects (
     openai_base_url VARCHAR(500),
     api_key TEXT,
     api_key_configured BOOLEAN DEFAULT FALSE,
+    llm_config_id UUID REFERENCES llm_configs(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -169,6 +256,7 @@ CREATE TABLE IF NOT EXISTS qt_test_cases (
     name VARCHAR(200) NOT NULL,
     remark TEXT,
     steps JSONB NOT NULL DEFAULT '[]',
+    prompt_config TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP
 );
@@ -261,10 +349,29 @@ CREATE TABLE IF NOT EXISTS qt_batch_run_items (
 -- 索引
 -- ============================================
 
--- Web 表索引
+-- 基础表索引
 CREATE INDEX IF NOT EXISTS idx_users_org ON users(org_id);
+
+-- 分类表索引
+CREATE INDEX IF NOT EXISTS idx_categories_org_id ON categories(org_id);
+CREATE INDEX IF NOT EXISTS idx_categories_parent_id ON categories(parent_id);
+
+-- LLM 配置索引
+CREATE INDEX IF NOT EXISTS idx_llm_configs_org_id ON llm_configs(org_id);
+CREATE INDEX IF NOT EXISTS idx_llm_configs_is_default ON llm_configs(org_id, is_default);
+CREATE INDEX IF NOT EXISTS idx_prompt_configs_org_id ON prompt_configs(org_id);
+CREATE INDEX IF NOT EXISTS idx_prompt_configs_type ON prompt_configs(prompt_type);
+
+-- 导入任务索引
+CREATE INDEX IF NOT EXISTS idx_import_tasks_org_id ON import_tasks(org_id);
+CREATE INDEX IF NOT EXISTS idx_import_tasks_status ON import_tasks(status);
+
+-- Web 表索引
 CREATE INDEX IF NOT EXISTS idx_projects_org ON projects(org_id);
+CREATE INDEX IF NOT EXISTS idx_projects_llm_config_id ON projects(llm_config_id);
 CREATE INDEX IF NOT EXISTS idx_test_cases_project ON test_cases(project_id);
+CREATE INDEX IF NOT EXISTS idx_test_cases_category_id ON test_cases(category_id);
+CREATE INDEX IF NOT EXISTS idx_test_cases_tags ON test_cases USING GIN (tags);
 CREATE INDEX IF NOT EXISTS idx_execution_records_testcase ON execution_records(testcase_id);
 CREATE INDEX IF NOT EXISTS idx_execution_logs_execution ON execution_logs(execution_id);
 CREATE INDEX IF NOT EXISTS idx_batch_runs_org_project ON batch_runs(org_id, project_id);
@@ -274,6 +381,7 @@ CREATE INDEX IF NOT EXISTS idx_step_vectors_testcase ON step_vectors(testcase_id
 
 -- Qt 表索引
 CREATE INDEX IF NOT EXISTS idx_qt_projects_org ON qt_projects(org_id);
+CREATE INDEX IF NOT EXISTS idx_qt_projects_llm_config_id ON qt_projects(llm_config_id);
 CREATE INDEX IF NOT EXISTS idx_qt_test_cases_project ON qt_test_cases(qt_project_id);
 CREATE INDEX IF NOT EXISTS idx_qt_execution_records_testcase ON qt_execution_records(qt_testcase_id);
 CREATE INDEX IF NOT EXISTS idx_qt_execution_logs_execution ON qt_execution_logs(qt_execution_id);
@@ -290,6 +398,11 @@ CREATE INDEX IF NOT EXISTS idx_qt_batch_run_items_batch_run_id ON qt_batch_run_i
 
 COMMENT ON COLUMN projects.openai_base_url IS 'AI API地址，如 https://api.deepseek.com/v1';
 COMMENT ON COLUMN projects.api_key_encrypted IS 'AI API Key（加密存储）';
+COMMENT ON COLUMN projects.llm_config_id IS '关联的 LLM 配置 ID';
+
+COMMENT ON COLUMN test_cases.category_id IS '用例分类 ID';
+COMMENT ON COLUMN test_cases.tags IS '用例标签（JSON 数组）';
+COMMENT ON COLUMN test_cases.prompt_config IS '用例级别的提示词配置';
 
 COMMENT ON COLUMN execution_records.execution_mode IS '执行模式：traditional=传统执行，ai=AI执行';
 COMMENT ON COLUMN execution_records.video_url IS '执行过程录屏回放 URL';
@@ -299,6 +412,9 @@ COMMENT ON COLUMN batch_runs.execution_mode IS '执行模式：traditional=传�
 COMMENT ON COLUMN qt_projects.openai_base_url IS 'AI API地址，如 https://api.deepseek.com/v1';
 COMMENT ON COLUMN qt_projects.api_key IS 'AI API Key（加密存储）';
 COMMENT ON COLUMN qt_projects.api_key_configured IS '标识API Key是否已配置';
+COMMENT ON COLUMN qt_projects.llm_config_id IS '关联的 LLM 配置 ID';
+
+COMMENT ON COLUMN qt_test_cases.prompt_config IS '用例级别的提示词配置';
 
 COMMENT ON COLUMN qt_execution_records.execution_mode IS '执行模式：traditional=传统执行，ai=AI执行';
 COMMENT ON COLUMN qt_execution_records.video_url IS '执行过程录像URL';
