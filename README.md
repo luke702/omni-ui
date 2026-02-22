@@ -178,7 +178,6 @@ python scripts/qt_runner.py
 │   └── src/views/           # 页面组件
 │       ├── qt/              # Qt 自动化页面
 │       └── ...              # Web 自动化页面
-├── qt_spy/                  # Qt Spy 录制工具（C++）
 ├── recorder_extension/      # 浏览器录制扩展
 └── images/                  # 系统截图
 ```
