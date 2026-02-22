@@ -48,9 +48,9 @@
       <slot />
     </main>
 
-    <!-- 个人设置弹窗 -->
-    <el-dialog v-model="settingsDialogVisible" title="个人设置" width="480" align-center>
-      <el-tabs v-model="settingsTab">
+    <!-- 个人设置弹窗：固定内容区高度，切换 tab 不改变窗体大小 -->
+    <el-dialog v-model="settingsDialogVisible" title="个人设置" width="480" align-center class="settings-dialog">
+      <el-tabs v-model="settingsTab" class="settings-tabs">
         <el-tab-pane label="修改用户名" name="name">
           <el-form :model="nameForm" label-width="80px" class="settings-form">
             <el-form-item label="当前邮箱">
@@ -398,7 +398,13 @@ onMounted(() => {
   padding: 28px 24px;
 }
 
-/* 设置弹窗样式 */
+/* 设置弹窗样式：固定内容区高度，切换「修改用户名/修改密码」不改变窗体大小 */
+.settings-dialog :deep(.el-dialog__body) {
+  padding-bottom: 20px;
+}
+.settings-tabs :deep(.el-tabs__content) {
+  min-height: 260px;
+}
 .settings-form {
   padding: 20px 0;
 }
