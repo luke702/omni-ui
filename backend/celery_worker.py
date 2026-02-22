@@ -15,6 +15,10 @@ from celery import Celery
 from celery.signals import worker_process_init, worker_process_shutdown, worker_ready
 from playwright.sync_api import sync_playwright
 
+# 配置 Celery 日志系统
+from app.utils.logging_config import setup_celery_logging
+setup_celery_logging()
+
 playwright = None
 browser = None
 

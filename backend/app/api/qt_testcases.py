@@ -1,5 +1,6 @@
 """Qt test cases API: CRUD + execute."""
 import uuid
+import logging
 from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
@@ -10,6 +11,7 @@ from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid
 from app.utils.qt_validators import validate_qt_steps
 
+logger = logging.getLogger(__name__)
 ns = Namespace("qt-testcases", description="Qt test case management")
 
 
@@ -163,12 +165,20 @@ class QtTestCaseExecute(Resource):
         """Create Qt execution record (pending). Runner will pick up and run.
         Body: { fast_mode?: boolean, step_delay?: float }
         """
+        org_id = _org_id()
+        logger.info(f"[Qt传统执行] 收到执行请求: case_id={case_id}, org_id={org_id}")
+        
         tc, err = _case_for_org(case_id)
         if err:
+            logger.error(f"[Qt传统执行] 用例不存在或无权限: case_id={case_id}, error={err}")
             return api_error(err), 404
+        
         data = request.get_json() or {}
         fast_mode = data.get("fast_mode", False)
         step_delay = float(data.get("step_delay", 1.0))
+        
+        logger.debug(f"[Qt传统执行] 用例详情: name={tc.name}, steps={len(tc.steps or [])}, fast_mode={fast_mode}, step_delay={step_delay}")
+        
         rec = QtExecutionRecord(
             org_id=tc.org_id,
             qt_testcase_id=tc.id,
@@ -179,6 +189,8 @@ class QtTestCaseExecute(Resource):
         )
         db.session.add(rec)
         db.session.commit()
+        
+        logger.info(f"[Qt传统执行] 执行记录已创建: execution_id={rec.id}, testcase={tc.name}")
         return api_success({"execution_id": str(rec.id)}), 201
 
 
@@ -189,12 +201,20 @@ class QtTestCaseExecuteAI(Resource):
         """Create Qt execution record in AI mode. Runner will execute with AI assertions.
         Body: { fast_mode?: boolean, step_delay?: float }
         """
+        org_id = _org_id()
+        logger.info(f"[Qt AI执行] 收到执行请求: case_id={case_id}, org_id={org_id}")
+        
         tc, err = _case_for_org(case_id)
         if err:
+            logger.error(f"[Qt AI执行] 用例不存在或无权限: case_id={case_id}, error={err}")
             return api_error(err), 404
+        
         data = request.get_json() or {}
         fast_mode = data.get("fast_mode", False)
         step_delay = float(data.get("step_delay", 1.0))
+        
+        logger.debug(f"[Qt AI执行] 用例详情: name={tc.name}, steps={len(tc.steps or [])}, fast_mode={fast_mode}, step_delay={step_delay}, prompt={bool(tc.prompt_config)}")
+        
         rec = QtExecutionRecord(
             org_id=tc.org_id,
             qt_testcase_id=tc.id,
@@ -205,4 +225,6 @@ class QtTestCaseExecuteAI(Resource):
         )
         db.session.add(rec)
         db.session.commit()
+        
+        logger.info(f"[Qt AI执行] 执行记录已创建: execution_id={rec.id}, testcase={tc.name}")
         return api_success({"execution_id": str(rec.id)}), 201

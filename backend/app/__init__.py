@@ -18,10 +18,15 @@ def create_app(config_name: str | None = None) -> Flask:
     config_class = config_by_name.get(config_name, get_config()) if config_name else get_config()
     app.config.from_object(config_class)
     
-    # 配置日志级别
-    log_level = getattr(logging, app.config.get('LOG_LEVEL', 'INFO'))
-    logging.basicConfig(level=log_level)
-    app.logger.setLevel(log_level)
+    # 配置日志系统（按天分割，保留15天）
+    from app.utils.logging_config import setup_logging
+    setup_logging(app)
+    
+    app.logger.info("=" * 60)
+    app.logger.info(f"应用启动: config={config_class.__name__}, env={app.config.get('ENV')}")
+    app.logger.info(f"数据库: {app.config.get('SQLALCHEMY_DATABASE_URI', '').split('@')[-1] if '@' in app.config.get('SQLALCHEMY_DATABASE_URI', '') else app.config.get('SQLALCHEMY_DATABASE_URI', '')}")
+    app.logger.info(f"Redis: {app.config.get('REDIS_URL')}")
+    app.logger.info("=" * 60)
 
     db.init_app(app)
     migrate.init_app(app, db)

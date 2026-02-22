@@ -1,4 +1,5 @@
 """Statistics API: global test statistics and analytics."""
+import logging
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt
 from sqlalchemy import func
@@ -8,6 +9,7 @@ from app.models import TestCase, ExecutionRecord, Project, BatchRun
 from app.models import QtTestCase, QtExecutionRecord, QtProject, QtBatchRun
 from app.utils.response import api_success
 
+logger = logging.getLogger(__name__)
 ns = Namespace("statistics", description="Test statistics and analytics")
 
 
@@ -21,6 +23,8 @@ class StatisticsResource(Resource):
     def get(self):
         """Get global test statistics for the organization (Web + Qt)."""
         org = _org_id()
+        
+        logger.info(f"[统计] 查询组织统计数据: org_id={org}")
         
         # Web 项目统计
         web_test_cases = db.session.query(func.count(TestCase.id)).filter(
@@ -41,6 +45,8 @@ class StatisticsResource(Resource):
             ExecutionRecord.status.in_(["failed", "error"])
         ).scalar() or 0
         
+        logger.debug(f"[统计] Web统计: cases={web_test_cases}, executions={web_executions}, passed={web_passed}, failed={web_failed}")
+        
         # Qt 项目统计
         qt_test_cases = db.session.query(func.count(QtTestCase.id)).filter(
             QtTestCase.org_id == org
@@ -60,6 +66,8 @@ class StatisticsResource(Resource):
             QtExecutionRecord.status.in_(["failed", "error"])
         ).scalar() or 0
         
+        logger.debug(f"[统计] Qt统计: cases={qt_test_cases}, executions={qt_executions}, passed={qt_passed}, failed={qt_failed}")
+        
         # 合并统计
         total_test_cases = web_test_cases + qt_test_cases
         total_executions = web_executions + qt_executions
@@ -68,6 +76,8 @@ class StatisticsResource(Resource):
         
         # Success rate
         success_rate = round((passed_executions / total_executions * 100), 2) if total_executions > 0 else 0.0
+        
+        logger.info(f"[统计] 汇总: total_cases={total_test_cases}, total_executions={total_executions}, success_rate={success_rate}%")
         
         # Average duration (Web)
         web_avg = db.session.query(

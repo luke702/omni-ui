@@ -1,4 +1,5 @@
 """Categories API: CRUD for test case categories."""
+import logging
 from flask import request
 from flask_restx import Namespace, Resource, fields
 from flask_jwt_extended import jwt_required, get_jwt
@@ -8,6 +9,7 @@ from app.models import Category, TestCase
 from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid
 
+logger = logging.getLogger(__name__)
 ns = Namespace("categories", description="Test case categories")
 
 # API models for documentation
@@ -47,6 +49,8 @@ class CategoryList(Resource):
         parent_id = request.args.get("parent_id")
         include_inactive = request.args.get("include_inactive", "false").lower() == "true"
         
+        logger.info(f"[分类管理] 查询分类列表: org_id={org}, parent_id={parent_id}, include_inactive={include_inactive}")
+        
         query = Category.query.filter_by(org_id=org)
         
         if parent_id:
@@ -59,6 +63,7 @@ class CategoryList(Resource):
             query = query.filter_by(is_active=True)
         
         categories = query.order_by(Category.sort_order, Category.name).all()
+        logger.debug(f"[分类管理] 查询结果: org_id={org}, count={len(categories)}")
         return api_success([c.to_dict() for c in categories])
 
     @jwt_required()
@@ -70,19 +75,26 @@ class CategoryList(Resource):
         description = (data.get("description") or "").strip() or None
         parent_id = data.get("parent_id")
         sort_order = data.get("sort_order", 0)
+        org = _org_id()
+        
+        logger.info(f"[分类管理] 创建分类: org_id={org}, name={name}, parent_id={parent_id}")
         
         if not name:
+            logger.warning(f"[分类管理] 分类名称为空: org_id={org}")
             return api_error("Category name is required"), 400
         
         # Validate parent_id if provided
         level = 0
         if parent_id:
             if not is_valid_uuid(parent_id):
+                logger.warning(f"[分类管理] 父分类ID无效: org_id={org}, parent_id={parent_id}")
                 return api_error("Invalid parent_id"), 400
             parent = db.session.get(Category, parent_id)
             if not parent or str(parent.org_id) != str(_org_id()):
+                logger.error(f"[分类管理] 父分类不存在: org_id={org}, parent_id={parent_id}")
                 return api_error("Parent category not found"), 404
             level = parent.level + 1
+            logger.debug(f"[分类管理] 父分类: parent_name={parent.name}, level={level}")
         
         category = Category(
             org_id=_org_id(),
@@ -95,6 +107,7 @@ class CategoryList(Resource):
         db.session.add(category)
         db.session.commit()
         
+        logger.info(f"[分类管理] 分类已创建: category_id={category.id}, name={name}, level={level}")
         return api_success(category.to_dict()), 201
 
 

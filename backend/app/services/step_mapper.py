@@ -1,7 +1,10 @@
 """Step rule engine: can_execute_by_rules and execute_by_rule."""
+import logging
 from typing import Any, Optional
 
 from app.utils.validators import VALID_ACTIONS
+
+logger = logging.getLogger(__name__)
 
 
 def can_execute_by_rules(step: dict) -> bool:
@@ -75,11 +78,15 @@ def execute_by_rule(
     selector = s.get("selector")
     value = s.get("value")
     assertion = s.get("assertion")
+    
+    logger.debug(f"[步骤映射] 规则执行步骤: execution_id={execution_id}, step={step_seq}, action={action}, selector={selector[:50] if selector else 'None'}")
 
     result: dict = {}
     if action == "navigate":
+        logger.debug(f"[步骤映射] 导航: url={value[:80] if value else 'None'}")
         result = agent_tools.tool_navigate(page, value=value or "")
     elif action == "click":
+        logger.debug(f"[步骤映射] 点击: selector={selector}")
         result = agent_tools.tool_click(page, selector=selector or "")
     elif action == "fill":
         # 支持录制扩展的密码占位符：不在 steps 中保存明文，执行时用项目配置解密填充
@@ -88,17 +95,25 @@ def execute_by_rule(
             try:
                 from app.utils.crypto import decrypt_password
                 real_value = decrypt_password(getattr(project, "password_encrypted", "") or "")
+                logger.debug(f"[步骤映射] 填充(使用项目密码): selector={selector}")
             except Exception:
                 real_value = ""
+                logger.warning(f"[步骤映射] 密码解密失败: selector={selector}")
+        else:
+            logger.debug(f"[步骤映射] 填充: selector={selector}, value_len={len(real_value)}")
         result = agent_tools.tool_fill(page, selector=selector or "", value=real_value)
     elif action == "get_text":
+        logger.debug(f"[步骤映射] 获取文本: selector={selector}")
         result = agent_tools.tool_get_text(page, selector=selector or "")
     elif action == "wait_for_selector":
+        logger.debug(f"[步骤映射] 等待元素: selector={selector}")
         result = agent_tools.tool_wait_for_selector(page, selector=selector or "")
     elif action == "assert_visible":
+        logger.debug(f"[步骤映射] 断言可见: selector={selector}")
         result = agent_tools.tool_assert_visible(page, selector=selector or "")
     elif action == "assert_text":
         # 断言文本：预期内容取自 assertion，范围由 assertion_scope / assertion_scope_nodes 控制
+        logger.debug(f"[步骤映射] 断言文本: selector={selector}, scope={s.get('assertion_scope')}")
         result = agent_tools.tool_assert_text(
             page,
             selector=selector or "",
@@ -107,6 +122,7 @@ def execute_by_rule(
             assertion_scope_nodes=s.get("assertion_scope_nodes", 10),
         )
     elif action == "screenshot":
+        logger.debug(f"[步骤映射] 截图: step={step_seq}")
         result = agent_tools.tool_screenshot(page)
         if screenshot_store and execution_id is not None and step_seq is not None:
             buf = result.get("screenshot_bytes")
@@ -114,7 +130,9 @@ def execute_by_rule(
                 url = screenshot_store.save(execution_id, buf, step_seq)
                 result["screenshot_url"] = url
                 result.pop("screenshot_bytes", None)
+                logger.debug(f"[步骤映射] 截图已保存: url={url}")
     elif action == "login":
+        logger.debug(f"[步骤映射] 自动登录: project={project.name if project else 'None'}")
         result = agent_tools.tool_login(page, project=project)
     elif action == "wait":
         # Wait action - pause execution
@@ -125,12 +143,14 @@ def execute_by_rule(
         except (TypeError, ValueError):
             wait_ms = 1000
         wait_ms = max(100, min(wait_ms, 30000))  # Limit: 100ms to 30s
+        logger.debug(f"[步骤映射] 等待: wait_ms={wait_ms}")
         time.sleep(wait_ms / 1000.0)
         result = {"message": f"等待 {wait_ms}ms"}
     elif action == "ai_action":
         # AI action - return special marker to trigger AI execution
         # The executor should handle this by calling agent_execute_step
         ai_instruction = s.get("ai_instruction") or s.get("remark") or ""
+        logger.info(f"[步骤映射] AI操作指令: instruction={ai_instruction[:80] if ai_instruction else 'None'}")
         result = {
             "message": "需要AI执行",
             "requires_ai": True,

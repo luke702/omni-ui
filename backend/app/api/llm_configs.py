@@ -1,4 +1,5 @@
 """LLM Configuration API: manage LLM providers and prompt templates."""
+import logging
 from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt
@@ -9,6 +10,7 @@ from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid
 from app.utils.crypto import encrypt_password, decrypt_password
 
+logger = logging.getLogger(__name__)
 ns = Namespace("llm-configs", description="LLM provider configurations")
 
 
@@ -63,11 +65,15 @@ class LLMConfigList(Resource):
         data = request.get_json() or {}
         
         provider_id = data.get("provider_id")
+        logger.info(f"[LLM配置] 创建LLM配置: org_id={org}, provider_id={provider_id}")
+        
         if not provider_id:
+            logger.warning(f"[LLM配置] provider_id为空: org_id={org}")
             return api_error("provider_id is required"), 400
         
         # Get template if available
         template = PROVIDER_TEMPLATES.get(provider_id, {})
+        logger.debug(f"[LLM配置] 使用模板: provider_id={provider_id}, has_template={bool(template)}")
         
         # Encrypt API keys
         api_keys = data.get("api_keys", [])
@@ -75,6 +81,8 @@ class LLMConfigList(Resource):
         for key in api_keys:
             if key and isinstance(key, str):
                 encrypted_keys.append(encrypt_password(key))
+        
+        logger.debug(f"[LLM配置] API密钥数量: org_id={org}, key_count={len(encrypted_keys)}")
         
         config = LLMConfig(
             org_id=org,

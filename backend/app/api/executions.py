@@ -1,4 +1,5 @@
 """Executions API: list, create+run, detail, logs."""
+import logging
 from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt
@@ -9,6 +10,7 @@ from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid
 from app.services.executor.runner import start_execution
 
+logger = logging.getLogger(__name__)
 ns = Namespace("executions", description="Execution records")
 
 
@@ -69,14 +71,27 @@ class ExecutionList(Resource):
         """按用例创建并启动一次 UI 自动化执行。Body: { "testcase_id": "uuid" }。"""
         data = request.get_json() or {}
         testcase_id = data.get("testcase_id")
+        org_id = _org_id()
+        
+        logger.info(f"[Web执行] 收到执行请求: testcase_id={testcase_id}, org_id={org_id}")
+        
         if not testcase_id:
+            logger.warning(f"[Web执行] 缺少testcase_id参数")
             return api_error("testcase_id required"), 400
+        
         tc, err = _case_for_org(testcase_id)
         if err:
+            logger.error(f"[Web执行] 用例不存在或无权限: testcase_id={testcase_id}, error={err}")
             return api_error(err), 404
-        execution_id = start_execution(tc.id, _org_id())
+        
+        logger.debug(f"[Web执行] 用例信息: name={tc.name}, steps_count={len(tc.steps or [])}")
+        execution_id = start_execution(tc.id, org_id)
+        
         if not execution_id:
+            logger.error(f"[Web执行] 启动执行失败: testcase_id={testcase_id}")
             return api_error("Start execution failed"), 500
+        
+        logger.info(f"[Web执行] 执行已启动: execution_id={execution_id}, testcase={tc.name}")
         return api_success({"execution_id": execution_id}), 201
 
 

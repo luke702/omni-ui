@@ -1,4 +1,5 @@
 """Testcases API: CRUD, execute."""
+import logging
 from flask import request, current_app
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt, get_jwt_identity
@@ -9,6 +10,7 @@ from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid, validate_steps
 from app.services.executor.runner import start_execution
 
+logger = logging.getLogger(__name__)
 ns = Namespace("testcases", description="Test case management")
 
 
@@ -179,12 +181,22 @@ class TestCaseExecute(Resource):
     @jwt_required()
     def post(self, case_id):
         """按用例触发异步 UI 自动化执行（传统模式）；返回 execution_id。"""
+        org_id = _org_id()
+        logger.info(f"[Web传统执行] 收到执行请求: case_id={case_id}, org_id={org_id}")
+        
         tc, err = _case_for_org(case_id)
         if err:
+            logger.error(f"[Web传统执行] 用例不存在或无权限: case_id={case_id}, error={err}")
             return api_error(err), 404
-        execution_id = start_execution(tc.id, _org_id(), execution_mode="traditional")
+        
+        logger.debug(f"[Web传统执行] 用例详情: name={tc.name}, steps={len(tc.steps or [])}")
+        execution_id = start_execution(tc.id, org_id, execution_mode="traditional")
+        
         if not execution_id:
+            logger.error(f"[Web传统执行] 启动失败: case_id={case_id}")
             return api_error("Start execution failed"), 500
+        
+        logger.info(f"[Web传统执行] 已启动: execution_id={execution_id}, testcase={tc.name}")
         return api_success({"execution_id": execution_id})
 
 
@@ -193,10 +205,20 @@ class TestCaseExecuteAI(Resource):
     @jwt_required()
     def post(self, case_id):
         """按用例触发 AI 执行模式：每步执行后根据断言文本由 AI 评估并得到结论，不通过则终止。"""
+        org_id = _org_id()
+        logger.info(f"[Web AI执行] 收到执行请求: case_id={case_id}, org_id={org_id}")
+        
         tc, err = _case_for_org(case_id)
         if err:
+            logger.error(f"[Web AI执行] 用例不存在或无权限: case_id={case_id}, error={err}")
             return api_error(err), 404
-        execution_id = start_execution(tc.id, _org_id(), execution_mode="ai")
+        
+        logger.debug(f"[Web AI执行] 用例详情: name={tc.name}, steps={len(tc.steps or [])}, prompt={bool(tc.prompt_config)}")
+        execution_id = start_execution(tc.id, org_id, execution_mode="ai")
+        
         if not execution_id:
+            logger.error(f"[Web AI执行] 启动失败: case_id={case_id}")
             return api_error("Start execution failed"), 500
+        
+        logger.info(f"[Web AI执行] 已启动: execution_id={execution_id}, testcase={tc.name}")
         return api_success({"execution_id": execution_id})

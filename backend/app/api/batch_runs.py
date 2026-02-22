@@ -1,4 +1,5 @@
 """Batch runs API: 全部执行记录 - 创建、更新、列表、详情."""
+import logging
 from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt
@@ -9,6 +10,7 @@ from app.models import BatchRun, BatchRunItem, Project
 from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid
 
+logger = logging.getLogger(__name__)
 ns = Namespace("batch-runs", description="Batch execution records")
 
 
@@ -60,18 +62,28 @@ class BatchRunList(Resource):
         project_name = (data.get("project_name") or "").strip() or None
         strategy = (data.get("strategy") or "stop").strip() or "stop"
         execution_mode = (data.get("execution_mode") or "traditional").strip() or "traditional"
+        org_id = _org_id()
+        
+        logger.info(f"[Web批量执行] 创建批量执行: project_id={project_id}, strategy={strategy}, mode={execution_mode}, org_id={org_id}")
+        
         if strategy not in ("stop", "skip"):
             strategy = "stop"
         if execution_mode not in ("traditional", "ai"):
             execution_mode = "traditional"
         if not project_id or not is_valid_uuid(project_id):
+            logger.warning(f"[Web批量执行] 无效的project_id: {project_id}")
             return api_error("project_id required and must be valid UUID"), 400
+        
         proj = db.session.get(Project, project_id)
-        if not proj or str(proj.org_id) != str(_org_id()):
+        if not proj or str(proj.org_id) != str(org_id):
+            logger.error(f"[Web批量执行] 项目不存在或无权限: project_id={project_id}")
             return api_error("Project not found"), 404
+        
         name = project_name or proj.name or ""
+        logger.debug(f"[Web批量执行] 项目信息: name={name}")
+        
         batch = BatchRun(
-            org_id=_org_id(),
+            org_id=org_id,
             project_id=project_id,
             project_name=name,
             strategy=strategy,
@@ -81,6 +93,8 @@ class BatchRunList(Resource):
         )
         db.session.add(batch)
         db.session.commit()
+        
+        logger.info(f"[Web批量执行] 批量执行记录已创建: batch_id={batch.id}, project={name}")
         return api_success({
             "id": str(batch.id),
             "project_id": str(batch.project_id),

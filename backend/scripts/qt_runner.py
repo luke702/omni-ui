@@ -11,7 +11,18 @@ import tempfile
 import threading
 import subprocess
 import requests
+import logging
 from datetime import datetime
+
+# 配置日志
+logging.basicConfig(
+    level=logging.DEBUG,
+    format='[%(asctime)s] %(levelname)s in %(name)s: %(message)s',
+    handlers=[
+        logging.StreamHandler(sys.stderr),
+    ]
+)
+logger = logging.getLogger(__name__)
 
 # Windows控制台窗口最小化
 if sys.platform == "win32":
@@ -316,6 +327,7 @@ def _convert_mp4_to_webm(mp4_path, webm_path, log):
 def _get_tasks():
     """拉取待执行任务"""
     try:
+        logger.debug(f"[Qt执行器] 拉取任务: runner_id={RUNNER_ID}")
         r = requests.get(
             f"{BASE_URL}/api/v1/qt/runners/tasks",
             headers={"Authorization": f"Bearer {TOKEN}"},
@@ -325,10 +337,16 @@ def _get_tasks():
         if r.status_code == 200:
             data = r.json().get("data")
             if isinstance(data, list):
+                logger.info(f"[Qt执行器] 拉取到任务: count={len(data)}")
                 return data
             if isinstance(data, dict):
-                return data.get("tasks", [])
+                tasks = data.get("tasks", [])
+                logger.info(f"[Qt执行器] 拉取到任务: count={len(tasks)}")
+                return tasks
+        else:
+            logger.warning(f"[Qt执行器] 拉取任务失败: status={r.status_code}")
     except Exception as e:
+        logger.error(f"[Qt执行器] 拉取任务异常: {e}", exc_info=True)
         print(f"[ERROR] 拉取任务失败: {e}", file=sys.stderr)
     return []
 
@@ -803,20 +821,30 @@ def _run_task(task):
     app_path = (project.get("app_path") or "").strip()
     work_dir = (project.get("working_dir") or "").strip()
     
+    logger.info(f"[Qt执行器] ========== 开始执行任务 ==========")
+    logger.info(f"[Qt执行器] execution_id={execution_id}")
+    logger.info(f"[Qt执行器] testcase={testcase.get('name', 'Unknown')}, steps={len(steps)}")
+    logger.info(f"[Qt执行器] app_path={app_path}")
+    logger.debug(f"[Qt执行器] work_dir={work_dir}")
+    
     # 快速执行模式
     fast_mode = task.get("fast_mode", False)
+    logger.debug(f"[Qt执行器] fast_mode={fast_mode}")
     
     # 步骤间隔时间
     step_delay = float(task.get("step_delay", 1.0))
+    logger.debug(f"[Qt执行器] step_delay={step_delay}s")
     
     # AI执行模式
     is_ai_mode = task.get("execution_mode") == "ai"
+    logger.info(f"[Qt执行器] execution_mode={'ai' if is_ai_mode else 'traditional'}")
     ai_config = None
     if is_ai_mode:
         ai_config = {
             "openai_base_url": project.get("openai_base_url") or None,
             "api_key": project.get("api_key") or None,
         }
+        logger.debug(f"[Qt执行器] AI配置: base_url={ai_config.get('openai_base_url')}, api_key已配置={bool(ai_config.get('api_key'))}")
     
     logs = []
     screenshots = []

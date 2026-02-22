@@ -1,5 +1,6 @@
 """Projects API: CRUD (name, url, login_url, description, openai_base_url, api_key)."""
 import uuid
+import logging
 from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import jwt_required, get_jwt_identity
@@ -10,6 +11,7 @@ from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid, is_valid_url
 from app.utils.crypto import encrypt_password
 
+logger = logging.getLogger(__name__)
 ns = Namespace("projects", description="Project management")
 
 
@@ -65,13 +67,22 @@ class ProjectList(Resource):
         data = request.get_json() or {}
         name = (data.get("name") or "").strip()
         url = (data.get("url") or "").strip()
+        org = _org_id()
+        
+        logger.info(f"[项目管理] 创建项目请求: name={name}, url={url}, org_id={org}")
+        
         if not name or not url:
+            logger.warning(f"[项目管理] 缺少必要参数: name={bool(name)}, url={bool(url)}")
             return api_error("name and url required"), 400
         if not is_valid_url(url):
+            logger.warning(f"[项目管理] URL格式无效: url={url}")
             return api_error("Invalid url"), 400
-        org = _org_id()
         if not org:
+            logger.error(f"[项目管理] 无效的token或组织")
             return api_error("Invalid token or org"), 401
+        
+        logger.debug(f"[项目管理] 项目详情: name={name}, url={url}, has_api_key={bool(data.get('api_key'))}, has_llm_config={bool(data.get('llm_config_id'))}")
+        
         p = Project(org_id=org, name=name, url=url)
         p.login_url = (data.get("login_url") or "").strip() or None
         p.description = (data.get("description") or "").strip() or None

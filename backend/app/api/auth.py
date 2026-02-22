@@ -1,4 +1,5 @@
 """Auth namespace: login, register."""
+import logging
 from flask import request
 from flask_restx import Namespace, Resource
 from flask_jwt_extended import create_access_token, get_jwt_identity, jwt_required
@@ -8,6 +9,7 @@ from app.extensions import db
 from app.models import User, Organization
 from app.utils.response import api_success, api_error
 
+logger = logging.getLogger(__name__)
 ns = Namespace("auth", description="Authentication")
 
 
@@ -18,17 +20,28 @@ class Login(Resource):
         data = request.get_json() or {}
         email = (data.get("email") or "").strip()
         password = data.get("password") or ""
+        
+        logger.info(f"[登录] 收到登录请求: email={email}")
+        
         if not email or not password:
+            logger.warning(f"[登录] 缺少邮箱或密码")
             return api_error("email and password required"), 400
+        
         user = User.query.filter_by(email=email).first()
         if not user or not user.check_password(password):
+            logger.warning(f"[登录] 邮箱或密码错误: email={email}")
             return api_error("Invalid email or password"), 401
+        
         if not user.is_active:
+            logger.warning(f"[登录] 用户已禁用: user_id={user.id}, email={email}")
             return api_error("User disabled"), 403
+        
         token = create_access_token(
             identity=str(user.id),
             additional_claims={"org_id": str(user.org_id), "email": user.email},
         )
+        
+        logger.info(f"[登录] 登录成功: user_id={user.id}, email={email}, org_id={user.org_id}")
         return api_success({"token": token, "user": {"id": str(user.id), "email": user.email, "name": user.name}})
 
 

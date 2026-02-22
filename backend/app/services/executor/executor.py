@@ -3,12 +3,15 @@ import os
 import shutil
 import time
 import uuid
+import logging
 from typing import Any, Optional
 from datetime import datetime
 
 from flask import current_app
 # 导入中文字体配置
 from playwright_font_config import get_browser_context_args, setup_chinese_environment
+
+logger = logging.getLogger(__name__)
 
 
 def _emit_ws_progress(execution_id: str, step_index: int, step_name: str, status: str, 
@@ -48,14 +51,23 @@ def run_testcase_steps(
     try:
         eid = uuid.UUID(execution_id) if isinstance(execution_id, str) else execution_id
     except (ValueError, TypeError):
+        logger.error(f"[执行器] 无效的execution_id: {execution_id}")
         current_app.logger.warning("Invalid execution_id: %s", execution_id)
         return
+    
+    logger.info(f"[执行器] 开始加载执行记录: execution_id={execution_id}")
     record = db.session.get(ExecutionRecord, eid)
     if not record or record.status not in ("pending", "running"):
+        logger.warning(f"[执行器] 执行记录不存在或状态不正确: execution_id={execution_id}, status={record.status if record else 'None'}")
         return
+    
+    logger.debug(f"[执行器] 执行记录详情: execution_id={execution_id}, testcase_id={record.testcase_id}, mode={getattr(record, 'execution_mode', 'traditional')}")
+    
     record.status = "running"
     record.start_time = datetime.utcnow()
     db.session.commit()
+    
+    logger.info(f"[执行器] 执行状态更新为running: execution_id={execution_id}")
     
     # WebSocket: emit execution started
     _emit_ws_execution_status(str(execution_id), "running")
@@ -65,6 +77,10 @@ def run_testcase_steps(
     steps = (testcase.steps or []) if testcase else []
     if not isinstance(steps, list):
         steps = []
+    
+    logger.info(f"[执行器] 用例信息: execution_id={execution_id}, testcase_name={testcase.name if testcase else 'Unknown'}, steps_count={len(steps)}, project_name={project.name if project else 'None'}")
+    logger.debug(f"[执行器] 项目配置: project_id={project.id if project else 'None'}, base_url={project.base_url if project else 'None'}")
+    
     screenshot_store = get_screenshot_store()
     screenshots: list = []
 
@@ -96,8 +112,10 @@ def run_testcase_steps(
         return None
 
     # 开始日志
+    logger.info(f"[执行器] 开始执行步骤: execution_id={execution_id}, total_steps={len(steps)}")
     _add_log(0, "INFO", f"开始执行，共 {len(steps)} 步", tool="start")
     if not steps:
+        logger.warning(f"[执行器] 用例无步骤: execution_id={execution_id}")
         _add_log(1, "INFO", "无步骤，直接通过", tool="none")
         record.status = "passed"
         record.end_time = datetime.utcnow()
@@ -106,33 +124,42 @@ def run_testcase_steps(
 
     try:
         # 设置中文环境
+        logger.debug(f"[执行器] 设置中文环境: execution_id={execution_id}")
         setup_chinese_environment()
         
         base_dir = current_app.config.get("SCREENSHOT_STORAGE_PATH", "static/executions")
         video_dir = os.path.join(base_dir, str(execution_id))
         os.makedirs(video_dir, exist_ok=True)
+        logger.debug(f"[执行器] 创建视频目录: execution_id={execution_id}, path={video_dir}")
+        
         record_video = True
         try:
+            logger.debug(f"[执行器] 创建浏览器上下文(带视频录制): execution_id={execution_id}")
             # 使用优化的浏览器上下文参数，解决中文乱码问题
             context_args = get_browser_context_args()
             context_args["record_video_dir"] = video_dir
             context = browser.new_context(**context_args)
             context.set_default_timeout(15000)
+            logger.info(f"[执行器] 浏览器上下文已创建: execution_id={execution_id}, timeout=15000ms")
+            
             page = context.new_page()
             # 设置页面编码
             page.set_extra_http_headers({
                 "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
                 "Accept-Charset": "utf-8"
             })
+            logger.debug(f"[执行器] 页面已创建并设置中文编码: execution_id={execution_id}")
         except Exception as e:
             err_msg = str(e).lower()
             if "ffmpeg" in err_msg or "executable" in err_msg or "doesn't exist" in err_msg:
+                logger.warning(f"[执行器] ffmpeg不可用，跳过视频录制: execution_id={execution_id}, error={str(e)[:100]}")
                 current_app.logger.warning("Video recording skipped (ffmpeg missing?). Run: python -m playwright install ffmpeg. Error: %s", e)
                 try:
                     context.close()
                 except Exception:
                     pass
                 record_video = False
+                logger.info(f"[执行器] 重新创建浏览器上下文(不录制视频): execution_id={execution_id}")
                 # 使用优化的浏览器上下文参数，解决中文乱码问题
                 context_args = get_browser_context_args()
                 context = browser.new_context(**context_args)
@@ -144,36 +171,49 @@ def run_testcase_steps(
                     "Accept-Charset": "utf-8"
                 })
             else:
+                logger.error(f"[执行器] 创建浏览器上下文失败: execution_id={execution_id}, error={e}", exc_info=True)
                 raise
         # 传统执行模式：每步执行结果即为断言结论——成功则继续，异常则立即终止
         is_ai_mode = getattr(record, "execution_mode", None) == "ai"
+        logger.info(f"[执行器] 执行模式: execution_id={execution_id}, is_ai_mode={is_ai_mode}")
         try:
             for seq, step in enumerate(steps):
                 step_seq = seq + 1
+                logger.info(f"[执行器] 开始执行步骤 {step_seq}/{len(steps)}: execution_id={execution_id}")
+                
                 # 按录制间隔等待（delay_before_ms），复现录制时的 2–3s 等资源加载
                 delay_ms = step.get("delay_before_ms") or 0
                 if delay_ms > 0:
                     delay_sec = min(int(delay_ms), 10000) / 1000.0
+                    logger.debug(f"[执行器] 等待录制间隔: execution_id={execution_id}, step={step_seq}, delay={delay_ms}ms")
                     time.sleep(delay_sec)
                     _add_log(step_seq * 1000, "INFO", f"等待 {delay_ms} ms（录制间隔）", tool="delay")
+                
                 step_norm = normalize_step(step)
+                action = step_norm.get("action") or "step"
+                selector = step_norm.get("selector") or ""
+                value = step_norm.get("value") or ""
+                
+                logger.debug(f"[执行器] 步骤详情: execution_id={execution_id}, step={step_seq}, action={action}, selector={selector[:50] if selector else 'None'}, value={value[:50] if value else 'None'}")
+                
                 # WebSocket: emit step started
                 _emit_ws_progress(
                     str(execution_id), step_seq, 
-                    step_norm.get("action") or "step", 
+                    action, 
                     "running",
-                    message=f"正在执行: {step_norm.get('action', 'step')}"
+                    message=f"正在执行: {action}"
                 )
                 log_entry = ExecutionLog(
                     execution_id=record.id,
                     seq=step_seq,
                     level="INFO",
                     message="",
-                    tool=step_norm.get("action") or "step",
+                    tool=action,
                     timestamp=datetime.utcnow(),
                 )
                 try:
                     if can_execute_by_rules(step_norm):
+                        logger.debug(f"[执行器] 使用规则执行: execution_id={execution_id}, step={step_seq}, action={action}")
                         result = execute_by_rule(
                             step_norm,
                             page,
@@ -184,11 +224,12 @@ def run_testcase_steps(
                         )
                     elif is_ai_mode:
                         # AI 模式：规则无法执行的步骤交给 Agent 兜底
+                        logger.info(f"[执行器] 使用AI Agent执行: execution_id={execution_id}, step={step_seq}, action={action}")
                         result = agent_execute_step(step_norm, page, project=project, testcase=testcase)
                     else:
                         # 传统模式：完全不用 AI，规则无法执行的步骤直接失败
-                        action = step_norm.get("action") or "unknown"
                         err_msg = f"传统执行不支持该步骤（action={action}），请使用 AI 执行或调整步骤为规则可执行类型"
+                        logger.error(f"[执行器] 步骤不支持: execution_id={execution_id}, step={step_seq}, action={action}")
                         _add_log(step_seq * 1000 + 1, "ERROR", err_msg, tool="unsupported")
                         log_entry.level = "ERROR"
                         log_entry.message = err_msg
@@ -209,12 +250,14 @@ def run_testcase_steps(
                         return
 
                     msg = result.get("message", "ok")
+                    logger.info(f"[执行器] 步骤执行成功: execution_id={execution_id}, step={step_seq}, result={msg[:100] if msg else 'ok'}")
                     log_entry.message = msg or "完成"
                     # 每步都截一张图（若本步已带 screenshot_url 则沿用，否则自动截）
                     shot_url = result.get("screenshot_url") or _take_step_screenshot(page, step_seq)
                     if shot_url:
                         screenshots.append({"seq": step_seq, "url": shot_url})
                         log_entry.detail = {"screenshot_url": shot_url}
+                        logger.debug(f"[执行器] 步骤截图已保存: execution_id={execution_id}, step={step_seq}, url={shot_url}")
                     db.session.add(log_entry)
                     db.session.commit()
                     
@@ -231,9 +274,11 @@ def run_testcase_steps(
                     if not is_ai_mode:
                         assertion_text = (step_norm.get("assertion") or "").strip()
                         if assertion_text:
+                            logger.debug(f"[执行器] 开始传统断言: execution_id={execution_id}, step={step_seq}, assertion={assertion_text[:80]}")
                             action = step_norm.get("action")
                             selector = step_norm.get("selector") or ""
                             if action == "assert_text":
+                                logger.info(f"[执行器] 断言通过(assert_text): execution_id={execution_id}, step={step_seq}")
                                 _add_log(step_seq * 10 + 1, "INFO", f"断言: 通过(预期包含: {assertion_text[:80]}{'…' if len(assertion_text) > 80 else ''})", tool="assert_ok")
                             elif selector:
                                 try:
@@ -245,8 +290,10 @@ def run_testcase_steps(
                                         assertion_scope_nodes=step_norm.get("assertion_scope_nodes", 10),
                                     )
                                     scope_desc = step_norm.get("assertion_scope", "nearby")
+                                    logger.info(f"[执行器] 断言通过: execution_id={execution_id}, step={step_seq}, scope={scope_desc}")
                                     _add_log(step_seq * 10 + 1, "INFO", f"断言: 通过(范围={scope_desc}, 预期包含: {assertion_text[:60]}{'…' if len(assertion_text) > 60 else ''})", tool="assert_ok")
                                 except Exception as assert_err:
+                                    logger.error(f"[执行器] 断言失败: execution_id={execution_id}, step={step_seq}, error={assert_err}")
                                     _add_log(step_seq * 10 + 1, "ERROR", f"断言: 失败 — {assert_err}", tool="assert_fail")
                                     log_entry.message = (log_entry.message or "") + f" [断言失败] {assert_err}"
                                     db.session.commit()
@@ -257,16 +304,20 @@ def run_testcase_steps(
                                     db.session.commit()
                                     return
                             else:
+                                logger.debug(f"[执行器] 跳过断言(无选择器): execution_id={execution_id}, step={step_seq}")
                                 _add_log(step_seq * 10 + 1, "INFO", "断言: 跳过(本操作无选择器，无法校验文本)", tool="assert_skip")
                         else:
+                            logger.debug(f"[执行器] 跳过断言(未设置): execution_id={execution_id}, step={step_seq}")
                             _add_log(step_seq * 10 + 1, "INFO", "断言: 跳过(未设置)", tool="assert_skip")
 
                     # AI 执行：仅读取「AI断言规则」评估，不通过则终止；为空则跳过
                     ai_assertion_text = (step_norm.get("ai_assertion") or "").strip()
                     if is_ai_mode:
                         if not ai_assertion_text:
+                            logger.debug(f"[执行器] 跳过AI断言(未设置): execution_id={execution_id}, step={step_seq}")
                             _add_log(step_seq * 10 + 2, "INFO", "AI断言: 跳过(未设置)", tool="ai_assert_skip")
                     if is_ai_mode and ai_assertion_text:
+                        logger.info(f"[执行器] 开始AI断言评估: execution_id={execution_id}, step={step_seq}, assertion={ai_assertion_text[:80]}")
                         from app.services.agent.assertion_evaluator import run_assertion_evaluation
                         eval_result = run_assertion_evaluation(
                             page, ai_assertion_text, project=project, testcase=testcase
@@ -281,6 +332,7 @@ def run_testcase_steps(
                                 detail=log_item.get("detail"),
                             )
                         if not eval_result.get("passed"):
+                            logger.error(f"[执行器] AI断言未通过: execution_id={execution_id}, step={step_seq}, message={eval_result.get('message', '')}")
                             log_entry.message = (log_entry.message or "") + " [AI断言: 未通过] " + (eval_result.get("message") or "")
                             db.session.commit()
                             record.status = "failed"
@@ -289,7 +341,10 @@ def run_testcase_steps(
                             record.screenshots = screenshots
                             db.session.commit()
                             return
+                        else:
+                            logger.info(f"[执行器] AI断言通过: execution_id={execution_id}, step={step_seq}")
                 except Exception as e:
+                    logger.error(f"[执行器] 步骤执行异常: execution_id={execution_id}, step={step_seq}, error={str(e)[:200]}", exc_info=True)
                     log_entry.level = "ERROR"
                     # 记录更详细的错误信息，包括选择器等上下文
                     action = step_norm.get("action") or "unknown"
@@ -303,12 +358,14 @@ def run_testcase_steps(
                     else:
                         error_detail = f"{action}: {e}"
                     log_entry.message = error_detail
+                    logger.debug(f"[执行器] 错误详情: execution_id={execution_id}, step={step_seq}, action={action}, selector={selector[:50] if selector else 'None'}")
                     # 失败时也截一张图
                     try:
                         shot_url = _take_step_screenshot(page, step_seq)
                         if shot_url:
                             screenshots.append({"seq": step_seq, "url": shot_url})
                             log_entry.detail = {"screenshot_url": shot_url, "error": str(e), "selector": selector, "action": action}
+                            logger.debug(f"[执行器] 失败步骤截图已保存: execution_id={execution_id}, step={step_seq}, url={shot_url}")
                     except Exception:
                         pass
                     db.session.add(log_entry)
@@ -318,6 +375,7 @@ def run_testcase_steps(
                     record.end_time = datetime.utcnow()
                     record.screenshots = screenshots
                     db.session.commit()
+                    logger.warning(f"[执行器] 执行失败已记录: execution_id={execution_id}, error={error_detail[:100]}")
                     # WebSocket: emit step failed
                     _emit_ws_progress(
                         str(execution_id), step_seq,
@@ -329,22 +387,30 @@ def run_testcase_steps(
                     _emit_ws_execution_status(str(execution_id), "failed", error_detail)
                     return
         finally:
+            logger.debug(f"[执行器] 清理浏览器资源: execution_id={execution_id}, record_video={record_video}")
             video_obj = (page.video if page else None) if record_video else None
             page.close()
             context.close()
+            logger.debug(f"[执行器] 浏览器上下文已关闭: execution_id={execution_id}")
             if video_obj:
                 try:
                     src = video_obj.path()
                     dest = os.path.join(video_dir, "recording.webm")
                     shutil.move(str(src), dest)
                     record.video_url = f"/static/executions/{execution_id}/recording.webm"
+                    logger.info(f"[执行器] 视频已保存: execution_id={execution_id}, url={record.video_url}")
                 except Exception as e:
+                    logger.warning(f"[执行器] 保存视频失败: execution_id={execution_id}, error={e}")
                     current_app.logger.warning("Save execution video failed: %s", e)
+        
+        logger.info(f"[执行器] 所有步骤执行完成: execution_id={execution_id}, total_steps={len(steps)}")
         _add_log(len(steps) + 1, "INFO", "全部步骤执行完成", tool="end")
         record.status = "passed"
         # WebSocket: emit execution passed
         _emit_ws_execution_status(str(execution_id), "passed")
+        logger.info(f"[执行器] 执行成功: execution_id={execution_id}")
     except Exception as e:
+        logger.error(f"[执行器] 执行流程异常: execution_id={execution_id}, error={e}", exc_info=True)
         current_app.logger.exception("Execution failed")
         record.status = "failed"
         record.error_message = str(e)
@@ -354,3 +420,4 @@ def run_testcase_steps(
         record.end_time = record.end_time or datetime.utcnow()
         record.screenshots = screenshots
         db.session.commit()
+        logger.info(f"[执行器] 执行结束: execution_id={execution_id}, status={record.status}, duration={(record.end_time - record.start_time).total_seconds() if record.start_time and record.end_time else 0}s")
