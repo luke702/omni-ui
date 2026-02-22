@@ -4,8 +4,8 @@
     <div class="page-header">
       <div class="header-left">
         <div class="title-section">
-          <h1 class="page-title">Web 项目</h1>
-          <span class="item-count">共 {{ projects.length }} 个项目</span>
+          <h1 class="page-title">项目管理</h1>
+          <span class="item-count">共 {{ currentProjects.length }} 个项目</span>
         </div>
       </div>
       <div class="header-actions">
@@ -25,6 +25,34 @@
       </div>
     </div>
 
+    <!-- 平台切换标签 -->
+    <div class="platform-tabs">
+      <button 
+        class="platform-tab" 
+        :class="{ active: activeTab === 'web' }"
+        @click="activeTab = 'web'"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/>
+        </svg>
+        Web 自动化
+        <span class="tab-count">{{ webProjects.length }}</span>
+      </button>
+      <button 
+        class="platform-tab" 
+        :class="{ active: activeTab === 'qt' }"
+        @click="activeTab = 'qt'"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+          <path d="M8 21h8M12 17v4"/>
+        </svg>
+        Qt 自动化
+        <span class="tab-count">{{ qtProjects.length }}</span>
+      </button>
+    </div>
+
     <!-- 统计卡片 -->
     <div class="stats-row">
       <div class="stat-card">
@@ -34,7 +62,7 @@
           </svg>
         </div>
         <div class="stat-content">
-          <span class="stat-value">{{ projects.length }}</span>
+          <span class="stat-value">{{ currentProjects.length }}</span>
           <span class="stat-label">全部项目</span>
         </div>
       </div>
@@ -56,8 +84,8 @@
           </svg>
         </div>
         <div class="stat-content">
-          <span class="stat-value">AI 驱动</span>
-          <span class="stat-label">智能测试平台</span>
+          <span class="stat-value">{{ activeTab === 'web' ? 'Web 平台' : 'Qt 平台' }}</span>
+          <span class="stat-label">{{ activeTab === 'web' ? '浏览器自动化' : '桌面应用自动化' }}</span>
         </div>
       </div>
     </div>
@@ -84,25 +112,50 @@
             <p class="card-desc">{{ row.description || '暂无描述' }}</p>
           </div>
           <div class="card-body" @click="goToTestcases(row)">
-            <div class="info-row">
-              <span class="info-label">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="10"/>
-                  <path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/>
-                </svg>
-                项目地址
-              </span>
-              <span class="info-value" :title="row.url">{{ row.url || '—' }}</span>
-            </div>
-            <div v-if="row.login_url" class="info-row">
-              <span class="info-label">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/>
-                </svg>
-                登录地址
-              </span>
-              <span class="info-value" :title="row.login_url">{{ row.login_url }}</span>
-            </div>
+            <!-- Web 项目信息 -->
+            <template v-if="activeTab === 'web'">
+              <div class="info-row">
+                <span class="info-label">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/>
+                  </svg>
+                  项目地址
+                </span>
+                <span class="info-value" :title="row.url">{{ row.url || '—' }}</span>
+              </div>
+              <div v-if="row.login_url" class="info-row">
+                <span class="info-label">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/>
+                  </svg>
+                  登录地址
+                </span>
+                <span class="info-value" :title="row.login_url">{{ row.login_url }}</span>
+              </div>
+            </template>
+            <!-- Qt 项目信息 -->
+            <template v-else>
+              <div class="info-row">
+                <span class="info-label">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
+                    <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>
+                  </svg>
+                  应用路径
+                </span>
+                <span class="info-value" :title="row.app_path">{{ row.app_path || '—' }}</span>
+              </div>
+              <div v-if="row.app_args" class="info-row">
+                <span class="info-label">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M8 9l3 3-3 3M13 15h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                  </svg>
+                  启动参数
+                </span>
+                <span class="info-value" :title="row.app_args">{{ row.app_args }}</span>
+              </div>
+            </template>
             <div class="info-row">
               <span class="info-label">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -143,12 +196,24 @@
         <el-form-item label="项目名称" required>
           <el-input v-model="form.name" placeholder="请输入项目名称" />
         </el-form-item>
-        <el-form-item label="项目地址" required>
-          <el-input v-model="form.url" placeholder="https://..." />
-        </el-form-item>
-        <el-form-item label="登录地址">
-          <el-input v-model="form.login_url" placeholder="可选，用于自动跳转登录页" />
-        </el-form-item>
+        <!-- Web 项目字段 -->
+        <template v-if="activeTab === 'web'">
+          <el-form-item label="项目地址" required>
+            <el-input v-model="form.url" placeholder="https://..." />
+          </el-form-item>
+          <el-form-item label="登录地址">
+            <el-input v-model="form.login_url" placeholder="可选，用于自动跳转登录页" />
+          </el-form-item>
+        </template>
+        <!-- Qt 项目字段 -->
+        <template v-else>
+          <el-form-item label="应用路径" required>
+            <el-input v-model="form.app_path" placeholder="可执行文件完整路径，如 E:\App\demo.exe" />
+          </el-form-item>
+          <el-form-item label="启动参数">
+            <el-input v-model="form.app_args" placeholder="可选" />
+          </el-form-item>
+        </template>
         <el-form-item label="AI 地址">
           <el-input v-model="form.openai_base_url" placeholder="如 https://api.deepseek.com/v1，留空使用默认" />
         </el-form-item>
@@ -186,12 +251,15 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
+import { getQtProjects, createQtProject, updateQtProject, deleteQtProject } from '@/api/qt'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getLLMConfigs } from '@/api/llm'
 
 const router = useRouter()
 const projectStore = useProjectStore()
-const projects = ref([])
+const activeTab = ref('web')
+const webProjects = ref([])
+const qtProjects = ref([])
 const llmConfigs = ref([])
 const searchKeyword = ref('')
 const dialogVisible = ref(false)
@@ -200,25 +268,32 @@ const form = reactive({
   name: '',
   url: '',
   login_url: '',
+  app_path: '',
+  app_args: '',
   openai_base_url: '',
   api_key: '',
   llm_config_id: null,
   description: '',
 })
 
+// 当前平台的项目列表
+const currentProjects = computed(() => {
+  return activeTab.value === 'web' ? webProjects.value : qtProjects.value
+})
+
 // 计算属性
 const filteredProjects = computed(() => {
-  if (!searchKeyword.value) return projects.value
+  if (!searchKeyword.value) return currentProjects.value
   const keyword = searchKeyword.value.toLowerCase()
-  return projects.value.filter(p => 
+  return currentProjects.value.filter(p => 
     (p.name || '').toLowerCase().includes(keyword) ||
-    (p.url || '').toLowerCase().includes(keyword) ||
+    ((activeTab.value === 'web' ? p.url : p.app_path) || '').toLowerCase().includes(keyword) ||
     (p.description || '').toLowerCase().includes(keyword)
   )
 })
 
 const configuredCount = computed(() => {
-  return projects.value.filter(p => p.api_key_configured).length
+  return currentProjects.value.filter(p => p.api_key_configured).length
 })
 
 const validLlmConfigs = computed(() => {
@@ -226,7 +301,9 @@ const validLlmConfigs = computed(() => {
 })
 
 onMounted(async () => {
-  projects.value = await projectStore.fetchList()
+  webProjects.value = await projectStore.fetchList()
+  const qtRes = await getQtProjects()
+  qtProjects.value = qtRes.data?.data ?? qtRes.data ?? []
   // Load LLM configs
   try {
     const res = await getLLMConfigs()
@@ -239,15 +316,21 @@ onMounted(async () => {
 })
 
 function goToTestcases(row) {
-  router.push(`/projects/${row.id}/testcases`)
+  if (activeTab.value === 'web') {
+    router.push(`/projects/${row.id}/testcases`)
+  } else {
+    router.push(`/qt/projects/${row.id}/testcases`)
+  }
 }
 
 function showDialog(row) {
   editingId.value = row ? row.id : null
   if (row) {
     form.name = row.name
-    form.url = row.url
+    form.url = row.url || ''
     form.login_url = row.login_url || ''
+    form.app_path = row.app_path || ''
+    form.app_args = row.app_args || ''
     form.openai_base_url = row.openai_base_url || ''
     form.api_key = ''
     form.llm_config_id = row.llm_config_id || null
@@ -256,6 +339,8 @@ function showDialog(row) {
     form.name = ''
     form.url = ''
     form.login_url = ''
+    form.app_path = ''
+    form.app_args = ''
     form.openai_base_url = ''
     form.api_key = ''
     form.llm_config_id = null
@@ -265,38 +350,73 @@ function showDialog(row) {
 }
 
 async function submitForm() {
-  if (!form.name || !form.url) {
-    ElMessage.warning('项目名称和项目地址必填')
-    return
-  }
-  const payload = {
-    name: form.name,
-    url: form.url,
-    login_url: form.login_url || undefined,
-    openai_base_url: form.openai_base_url || undefined,
-    description: form.description || undefined,
-    llm_config_id: form.llm_config_id || null,  // 始终发送，即使为空
-  }
-  if (form.api_key) payload.api_key = form.api_key
-  try {
-    if (editingId.value) {
-      await projectStore.update(editingId.value, payload)
-      ElMessage.success('已更新')
-    } else {
-      await projectStore.create(payload)
-      ElMessage.success('已创建')
+  if (activeTab.value === 'web') {
+    if (!form.name || !form.url) {
+      ElMessage.warning('项目名称和项目地址必填')
+      return
     }
-    dialogVisible.value = false
-    projects.value = await projectStore.fetchList()
-  } catch (e) {}
+    const payload = {
+      name: form.name,
+      url: form.url,
+      login_url: form.login_url || undefined,
+      openai_base_url: form.openai_base_url || undefined,
+      description: form.description || undefined,
+      llm_config_id: form.llm_config_id || null,
+    }
+    if (form.api_key) payload.api_key = form.api_key
+    try {
+      if (editingId.value) {
+        await projectStore.update(editingId.value, payload)
+        ElMessage.success('已更新')
+      } else {
+        await projectStore.create(payload)
+        ElMessage.success('已创建')
+      }
+      dialogVisible.value = false
+      webProjects.value = await projectStore.fetchList()
+    } catch (e) {}
+  } else {
+    if (!form.name || !form.app_path) {
+      ElMessage.warning('项目名称和应用路径必填')
+      return
+    }
+    const payload = {
+      name: form.name,
+      app_path: form.app_path,
+      app_args: form.app_args || undefined,
+      description: form.description || undefined,
+      openai_base_url: form.openai_base_url || undefined,
+      llm_config_id: form.llm_config_id || null,
+    }
+    if (form.api_key) payload.api_key = form.api_key
+    try {
+      if (editingId.value) {
+        await updateQtProject(editingId.value, payload)
+        ElMessage.success('已更新')
+      } else {
+        await createQtProject(payload)
+        ElMessage.success('已创建')
+      }
+      dialogVisible.value = false
+      const qtRes = await getQtProjects()
+      qtProjects.value = qtRes.data?.data ?? qtRes.data ?? []
+    } catch (e) {}
+  }
 }
 
 async function handleDelete(row) {
   await ElMessageBox.confirm('确定删除该项目？')
   try {
-    await projectStore.remove(row.id)
-    ElMessage.success('已删除')
-    projects.value = await projectStore.fetchList()
+    if (activeTab.value === 'web') {
+      await projectStore.remove(row.id)
+      ElMessage.success('已删除')
+      webProjects.value = await projectStore.fetchList()
+    } else {
+      await deleteQtProject(row.id)
+      ElMessage.success('已删除')
+      const qtRes = await getQtProjects()
+      qtProjects.value = qtRes.data?.data ?? qtRes.data ?? []
+    }
   } catch (e) {}
 }
 </script>
@@ -637,6 +757,65 @@ async function handleDelete(row) {
   color: var(--text-secondary);
   margin-top: 4px;
   display: block;
+}
+
+/* 平台切换标签 */
+.platform-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  background: var(--card-bg);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  width: fit-content;
+}
+
+.platform-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.platform-tab:hover {
+  color: var(--text-primary);
+  background: var(--hover-bg);
+}
+
+.platform-tab.active {
+  color: var(--primary);
+  background: var(--primary-bg);
+  box-shadow: 0 0 0 1px var(--primary) inset;
+  font-weight: 600;
+}
+
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--page-bg);
+  border-radius: 999px;
+  transition: all 0.2s ease;
+}
+
+.platform-tab.active .tab-count {
+  background: var(--primary);
+  color: #fff;
+  font-weight: 700;
 }
 
 /* 响应式 */

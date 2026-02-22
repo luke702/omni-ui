@@ -6,9 +6,6 @@
           <img src="/logo.svg" alt="omniUI" class="brand-logo" />
         </router-link>
         <nav class="nav">
-          <router-link to="/projects" class="nav-link">Web 自动化</router-link>
-          <router-link to="/qt/projects" class="nav-link">Qt 自动化</router-link>
-          <div class="nav-divider" />
           <router-link to="/statistics" class="nav-link">
             <el-icon class="nav-icon"><DataAnalysis /></el-icon>
             统计看板

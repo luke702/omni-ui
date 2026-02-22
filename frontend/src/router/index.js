@@ -21,7 +21,7 @@ const routes = [
   { path: '/batch-runs', name: 'BatchRunList', component: () => import('@/views/BatchRunList.vue'), meta: { requiresAuth: true } },
   { path: '/batch-runs/:batchId', name: 'BatchRunDetail', component: () => import('@/views/BatchRunDetail.vue'), meta: { requiresAuth: true } },
   // Qt 自动化（独立于浏览器）
-  { path: '/qt/projects', name: 'QtProjectList', component: () => import('@/views/qt/QtProjectList.vue'), meta: { requiresAuth: true } },
+  { path: '/qt/projects', redirect: '/projects' }, // 重定向到统一入口
   { path: '/qt/projects/:projectId/testcases', name: 'QtTestCaseList', component: () => import('@/views/qt/QtTestCaseList.vue'), meta: { requiresAuth: true } },
   { path: '/qt/projects/:projectId/testcases/:caseId/edit', name: 'QtTestCaseEdit', component: () => import('@/views/qt/QtTestCaseDetail.vue'), meta: { requiresAuth: true } },
   { path: '/qt/projects/:projectId/recording', name: 'QtRecording', component: () => import('@/views/qt/QtRecording.vue'), meta: { requiresAuth: true } },
