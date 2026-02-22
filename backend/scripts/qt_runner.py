@@ -24,14 +24,18 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Windows控制台窗口最小化
+# Windows控制台窗口最小化（仅最小化Qt Runner自己的控制台）
 if sys.platform == "win32":
     try:
         import ctypes
         _hwnd = ctypes.windll.kernel32.GetConsoleWindow()
         if _hwnd:
-            ctypes.windll.user32.ShowWindow(_hwnd, 6)  # SW_MINIMIZE = 6
-    except Exception:
+            # 只最小化控制台窗口，不影响其他窗口
+            # SW_MINIMIZE = 6
+            ctypes.windll.user32.ShowWindow(_hwnd, 6)
+            logger.info("[Qt执行器] Qt Runner控制台已最小化")
+    except Exception as e:
+        logger.warning(f"[Qt执行器] 最小化控制台失败: {e}")
         pass
 
 try:
@@ -606,11 +610,14 @@ def _execute_step(app, step, log, is_ai_mode=False, ai_config=None, project=None
     log("DEBUG", f"坐标={coords}")
     
     try:
+        # 确保目标程序窗口在前台并获得焦点
         try:
             win = app.window()
             if hasattr(win, "set_focus"):
                 win.set_focus()
-        except Exception:
+                log("DEBUG", "目标窗口已激活并获得焦点")
+        except Exception as e:
+            log("WARN", f"设置窗口焦点失败: {e}")
             pass
         
         if action == "click":
@@ -892,26 +899,45 @@ def _run_task(task):
             
             # 步骤3：启动被测程序
             log("INFO", f"启动程序: {app_path}")
+            logger.info(f"[Qt执行器] 启动被测程序: {app_path}")
             work = work_dir or os.path.dirname(app_path)
             try:
                 app = Application(backend="win32").start(app_path, work_dir=work, wait_for_idle=False)
                 log("INFO", "程序已启动")
+                logger.info(f"[Qt执行器] 程序已启动成功")
                 time.sleep(0.5)
             except Exception as e:
                 final_error = f"程序启动失败: {e}"
                 log("ERROR", final_error)
+                logger.error(f"[Qt执行器] 程序启动失败: {e}", exc_info=True)
                 app = None
             
-            # 步骤4：检查窗口状态
+            # 步骤4：检查窗口状态并确保窗口可见
             if app:
                 try:
                     app.window().wait("ready", timeout=3)
+                    logger.debug(f"[Qt执行器] 窗口就绪")
+                    
+                    # 确保窗口可见且在前台
+                    try:
+                        win = app.window()
+                        if hasattr(win, "restore"):
+                            win.restore()  # 如果窗口被最小化，恢复它
+                        if hasattr(win, "set_focus"):
+                            win.set_focus()  # 设置焦点
+                        logger.info(f"[Qt执行器] 目标窗口已激活并置于前台")
+                        log("INFO", "目标窗口已激活")
+                    except Exception as e:
+                        logger.warning(f"[Qt执行器] 激活窗口时出现警告: {e}")
+                    
                     if not _check_window_alive(app, log):
                         final_error = "程序启动后窗口不可见"
                         log("ERROR", final_error)
+                        logger.error(f"[Qt执行器] {final_error}")
                         app = None
                 except Exception as e:
                     log("WARN", f"窗口检查警告: {e}")
+                    logger.warning(f"[Qt执行器] 窗口检查警告: {e}")
             
             # 步骤5：执行测试步骤
             if app:
