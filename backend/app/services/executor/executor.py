@@ -291,19 +291,30 @@ def run_testcase_steps(
                             return
                 except Exception as e:
                     log_entry.level = "ERROR"
-                    log_entry.message = str(e)
+                    # 记录更详细的错误信息，包括选择器等上下文
+                    action = step_norm.get("action") or "unknown"
+                    selector = step_norm.get("selector") or ""
+                    value = step_norm.get("value") or ""
+                    error_detail = str(e)
+                    if selector:
+                        error_detail = f"{action}(selector={selector}): {e}"
+                    elif value:
+                        error_detail = f"{action}(value={value[:50]}{'…' if len(value) > 50 else ''}): {e}"
+                    else:
+                        error_detail = f"{action}: {e}"
+                    log_entry.message = error_detail
                     # 失败时也截一张图
                     try:
                         shot_url = _take_step_screenshot(page, step_seq)
                         if shot_url:
                             screenshots.append({"seq": step_seq, "url": shot_url})
-                            log_entry.detail = {"screenshot_url": shot_url, "error": str(e)}
+                            log_entry.detail = {"screenshot_url": shot_url, "error": str(e), "selector": selector, "action": action}
                     except Exception:
                         pass
                     db.session.add(log_entry)
                     db.session.commit()
                     record.status = "failed"
-                    record.error_message = str(e)
+                    record.error_message = error_detail
                     record.end_time = datetime.utcnow()
                     record.screenshots = screenshots
                     db.session.commit()
@@ -312,10 +323,10 @@ def run_testcase_steps(
                         str(execution_id), step_seq,
                         step_norm.get("action") or "step",
                         "failed",
-                        error=str(e),
+                        error=error_detail,
                         screenshot_url=shot_url if shot_url else None
                     )
-                    _emit_ws_execution_status(str(execution_id), "failed", str(e))
+                    _emit_ws_execution_status(str(execution_id), "failed", error_detail)
                     return
         finally:
             video_obj = (page.video if page else None) if record_video else None
