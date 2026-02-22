@@ -132,17 +132,22 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getBatchRun } from '@/api/batchRuns'
 import { buildReportHtml, downloadReport } from '@/utils/executionReport'
 import { formatDateTime } from '@/utils/format'
 import { Loading } from '@element-plus/icons-vue'
+import { useWebSocket } from '@/utils/websocket'
 
 const route = useRoute()
 const router = useRouter()
 const record = ref(null)
 const loading = ref(true)
+
+// WebSocket
+const { connect, subscribeBatch, unsubscribeBatch, on } = useWebSocket()
+let wsUnsubscribe = null
 
 // 通过率
 const passRate = computed(() => {
@@ -207,6 +212,31 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  
+  // Connect WebSocket for real-time updates
+  connect()
+  
+  if (id) {
+    subscribeBatch(id)
+    
+    // Listen for batch updates
+    wsUnsubscribe = on('batch_update', (data) => {
+      if (data.batch_id === id) {
+        // Reload batch detail
+        getBatchRun(id).then(res => {
+          record.value = res.data?.data ?? res.data
+        }).catch(() => {})
+      }
+    })
+  }
+})
+
+onUnmounted(() => {
+  const id = route.params.batchId || route.params.id
+  if (id) {
+    unsubscribeBatch(id)
+  }
+  if (wsUnsubscribe) wsUnsubscribe()
 })
 </script>
 

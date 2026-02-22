@@ -139,6 +139,7 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getExecution, getExecutionLogs } from '@/api/executions'
 import { formatDateTime } from '@/utils/format'
+import { useWebSocket } from '@/utils/websocket'
 
 const route = useRoute()
 const router = useRouter()
@@ -147,6 +148,11 @@ const logs = ref([])
 const processContainer = ref(null)
 const logContainer = ref(null)
 let timer = null
+
+// WebSocket service
+const { connect, subscribeExecution, unsubscribeExecution, on } = useWebSocket()
+let wsUnsubscribe = null
+let wsStepUnsubscribe = null
 
 // IM 式滚动：用户在底部才自动滚动；否则提示“新消息”
 const processAutoScroll = ref(true)
@@ -280,19 +286,53 @@ function executionModeLabel(mode) {
 
 onMounted(() => {
   load()
+  
+  // Connect WebSocket for real-time updates
+  connect()
+  
+  const executionId = route.params.executionId || route.params.id
+  if (executionId) {
+    subscribeExecution(executionId)
+    
+    // Listen for execution updates
+    wsUnsubscribe = on('execution_update', (data) => {
+      if (data.execution_id === executionId) {
+        // Reload execution record on status change
+        load()
+      }
+    })
+    
+    // Listen for step updates
+    wsStepUnsubscribe = on('step_update', (data) => {
+      if (data.execution_id === executionId) {
+        // Reload logs on step progress
+        load()
+      }
+    })
+  }
+  
+  // Fallback polling for running executions (in case WebSocket fails)
   const tick = () => {
-    load()
-    if (!isRunning.value) {
+    if (isRunning.value) {
+      load()
+    } else {
       if (timer) clearInterval(timer)
       timer = null
     }
   }
-  // 执行中 800ms 轮询以实时展示 UI 过程；结束后停止轮询
-  timer = setInterval(tick, 800)
+  timer = setInterval(tick, 3000) // Reduced polling frequency since WebSocket handles real-time
 })
 
 onUnmounted(() => {
   if (timer) clearInterval(timer)
+  
+  // Unsubscribe from WebSocket
+  const executionId = route.params.executionId || route.params.id
+  if (executionId) {
+    unsubscribeExecution(executionId)
+  }
+  if (wsUnsubscribe) wsUnsubscribe()
+  if (wsStepUnsubscribe) wsStepUnsubscribe()
 })
 
 watch(logs, (n) => {

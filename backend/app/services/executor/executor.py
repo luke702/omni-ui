@@ -11,6 +11,25 @@ from flask import current_app
 from playwright_font_config import get_browser_context_args, setup_chinese_environment
 
 
+def _emit_ws_progress(execution_id: str, step_index: int, step_name: str, status: str, 
+                      message: str = None, screenshot_url: str = None, error: str = None):
+    """Emit WebSocket progress update (non-blocking)."""
+    try:
+        from app.websocket import emit_progress
+        emit_progress(execution_id, step_index, step_name, status, message, screenshot_url, error)
+    except Exception:
+        pass  # WebSocket not available in worker context
+
+
+def _emit_ws_execution_status(execution_id: str, status: str, error: str = None):
+    """Emit WebSocket execution status update (non-blocking)."""
+    try:
+        from app.websocket import emit_execution_status
+        emit_execution_status(execution_id, status, error)
+    except Exception:
+        pass
+
+
 def run_testcase_steps(
     execution_id: str,
     browser: Any,
@@ -37,6 +56,9 @@ def run_testcase_steps(
     record.status = "running"
     record.start_time = datetime.utcnow()
     db.session.commit()
+    
+    # WebSocket: emit execution started
+    _emit_ws_execution_status(str(execution_id), "running")
 
     testcase = db.session.get(TestCase, record.testcase_id)
     project = db.session.get(Project, testcase.project_id) if testcase else None
@@ -135,6 +157,13 @@ def run_testcase_steps(
                     time.sleep(delay_sec)
                     _add_log(step_seq * 1000, "INFO", f"等待 {delay_ms} ms（录制间隔）", tool="delay")
                 step_norm = normalize_step(step)
+                # WebSocket: emit step started
+                _emit_ws_progress(
+                    str(execution_id), step_seq, 
+                    step_norm.get("action") or "step", 
+                    "running",
+                    message=f"正在执行: {step_norm.get('action', 'step')}"
+                )
                 log_entry = ExecutionLog(
                     execution_id=record.id,
                     seq=step_seq,
@@ -155,7 +184,7 @@ def run_testcase_steps(
                         )
                     elif is_ai_mode:
                         # AI 模式：规则无法执行的步骤交给 Agent 兜底
-                        result = agent_execute_step(step_norm, page, project=project)
+                        result = agent_execute_step(step_norm, page, project=project, testcase=testcase)
                     else:
                         # 传统模式：完全不用 AI，规则无法执行的步骤直接失败
                         action = step_norm.get("action") or "unknown"
@@ -188,6 +217,15 @@ def run_testcase_steps(
                         log_entry.detail = {"screenshot_url": shot_url}
                     db.session.add(log_entry)
                     db.session.commit()
+                    
+                    # WebSocket: emit step completed
+                    _emit_ws_progress(
+                        str(execution_id), step_seq,
+                        step_norm.get("action") or "step",
+                        "passed",
+                        message=msg or "完成",
+                        screenshot_url=shot_url
+                    )
 
                     # 传统执行：仅读取「断言规则」执行并写执行记录；AI 执行不跑传统断言
                     if not is_ai_mode:
@@ -231,7 +269,7 @@ def run_testcase_steps(
                     if is_ai_mode and ai_assertion_text:
                         from app.services.agent.assertion_evaluator import run_assertion_evaluation
                         eval_result = run_assertion_evaluation(
-                            page, ai_assertion_text, project=project
+                            page, ai_assertion_text, project=project, testcase=testcase
                         )
                         # 将 AI 执行过程（思考、决策、工具调用与结果）按执行日志格式写入
                         for i, log_item in enumerate(eval_result.get("logs") or []):
@@ -269,6 +307,15 @@ def run_testcase_steps(
                     record.end_time = datetime.utcnow()
                     record.screenshots = screenshots
                     db.session.commit()
+                    # WebSocket: emit step failed
+                    _emit_ws_progress(
+                        str(execution_id), step_seq,
+                        step_norm.get("action") or "step",
+                        "failed",
+                        error=str(e),
+                        screenshot_url=shot_url if shot_url else None
+                    )
+                    _emit_ws_execution_status(str(execution_id), "failed", str(e))
                     return
         finally:
             video_obj = (page.video if page else None) if record_video else None
@@ -284,10 +331,14 @@ def run_testcase_steps(
                     current_app.logger.warning("Save execution video failed: %s", e)
         _add_log(len(steps) + 1, "INFO", "全部步骤执行完成", tool="end")
         record.status = "passed"
+        # WebSocket: emit execution passed
+        _emit_ws_execution_status(str(execution_id), "passed")
     except Exception as e:
         current_app.logger.exception("Execution failed")
         record.status = "failed"
         record.error_message = str(e)
+        # WebSocket: emit execution failed
+        _emit_ws_execution_status(str(execution_id), "failed", str(e))
     finally:
         record.end_time = record.end_time or datetime.utcnow()
         record.screenshots = screenshots

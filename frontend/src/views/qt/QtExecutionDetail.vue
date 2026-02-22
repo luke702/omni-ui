@@ -154,6 +154,7 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getQtExecution, getQtExecutionLogs } from '@/api/qt'
 import { formatDateTime } from '@/utils/format'
+import { useWebSocket } from '@/utils/websocket'
 
 const route = useRoute()
 const router = useRouter()
@@ -165,6 +166,11 @@ const replayIndex = ref(0)
 const replayPlaying = ref(false)
 let pollTimer = null
 let replayTimer = null
+
+// WebSocket
+const { connect, subscribeExecution, unsubscribeExecution, on } = useWebSocket()
+let wsUnsubscribe = null
+let wsStepUnsubscribe = null
 
 // IM式滚动
 const processAutoScroll = ref(true)
@@ -327,6 +333,29 @@ function statusLabel(s) {
 
 onMounted(() => {
   fetchDetail()
+  
+  // Connect WebSocket for real-time updates
+  connect()
+  
+  const executionId = route.params.executionId || route.params.id
+  if (executionId) {
+    subscribeExecution(executionId)
+    
+    // Listen for execution updates
+    wsUnsubscribe = on('execution_update', (data) => {
+      if (data.execution_id === executionId) {
+        fetchDetail()
+      }
+    })
+    
+    // Listen for step updates
+    wsStepUnsubscribe = on('step_update', (data) => {
+      if (data.execution_id === executionId) {
+        // Reload logs on step progress
+        fetchDetail()
+      }
+    })
+  }
 })
 
 onUnmounted(() => {
@@ -338,6 +367,14 @@ onUnmounted(() => {
     clearInterval(replayTimer)
     replayTimer = null
   }
+  
+  // Unsubscribe from WebSocket
+  const executionId = route.params.executionId || route.params.id
+  if (executionId) {
+    unsubscribeExecution(executionId)
+  }
+  if (wsUnsubscribe) wsUnsubscribe()
+  if (wsStepUnsubscribe) wsStepUnsubscribe()
 })
 
 watch(logs, (n) => {

@@ -9,6 +9,9 @@ def can_execute_by_rules(step: dict) -> bool:
     action = step.get("action")
     if action not in VALID_ACTIONS:
         return False
+    # ai_action requires AI execution
+    if action == "ai_action":
+        return False
     if action in ("click", "fill", "get_text", "wait_for_selector", "assert_visible", "assert_text"):
         if not step.get("selector"):
             return False
@@ -26,7 +29,7 @@ def normalize_step(step: dict) -> dict:
 
 
 def _normalize_step(step: dict) -> dict:
-    """Ensure step has action, selector, value, assertion, assertion_scope, assertion_scope_nodes, ai_assertion, remark."""
+    """Ensure step has action, selector, value, assertion, assertion_scope, assertion_scope_nodes, ai_assertion, remark, ai_instruction."""
     raw_scope = step.get("assertion_scope")
     scope = (str(raw_scope).strip().lower() if raw_scope is not None and raw_scope != "" else "nearby")
     if scope not in ("element", "nearby", "dom", "all"):
@@ -36,15 +39,21 @@ def _normalize_step(step: dict) -> dict:
         scope_nodes = max(1, min(scope_nodes, 50))
     except (TypeError, ValueError):
         scope_nodes = 10
+    
+    # Value can come from 'value' or 'url' field
+    value = step.get("value") if "value" in step else step.get("url")
+    
     return {
         "action": step.get("action"),
         "selector": step.get("selector") if "selector" in step else None,
-        "value": step.get("value") if "value" in step else None,
+        "value": value,
         "assertion": step.get("assertion") if "assertion" in step else None,
         "assertion_scope": scope,
         "assertion_scope_nodes": scope_nodes,
         "ai_assertion": step.get("ai_assertion") if "ai_assertion" in step else None,
         "remark": step.get("remark") if "remark" in step else None,
+        "ai_instruction": step.get("ai_instruction") if "ai_instruction" in step else None,
+        "wait_ms": step.get("wait_ms") if "wait_ms" in step else None,
     }
 
 
@@ -107,5 +116,25 @@ def execute_by_rule(
                 result.pop("screenshot_bytes", None)
     elif action == "login":
         result = agent_tools.tool_login(page, project=project)
+    elif action == "wait":
+        # Wait action - pause execution
+        import time
+        wait_ms = s.get("wait_ms") or 1000
+        try:
+            wait_ms = int(wait_ms)
+        except (TypeError, ValueError):
+            wait_ms = 1000
+        wait_ms = max(100, min(wait_ms, 30000))  # Limit: 100ms to 30s
+        time.sleep(wait_ms / 1000.0)
+        result = {"message": f"等待 {wait_ms}ms"}
+    elif action == "ai_action":
+        # AI action - return special marker to trigger AI execution
+        # The executor should handle this by calling agent_execute_step
+        ai_instruction = s.get("ai_instruction") or s.get("remark") or ""
+        result = {
+            "message": "需要AI执行",
+            "requires_ai": True,
+            "ai_instruction": ai_instruction,
+        }
 
     return result

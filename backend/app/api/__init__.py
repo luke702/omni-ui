@@ -10,6 +10,10 @@ from app.api.vector_search import ns as vector_ns
 from app.api.health import ns as health_ns
 from app.api.recording import ns as recording_ns
 from app.api.batch_runs import ns as batch_runs_ns
+from app.api.statistics import ns as statistics_ns
+from app.api.categories import ns as categories_ns
+from app.api.import_tasks import ns as import_tasks_ns
+from app.api.llm_configs import ns as llm_configs_ns
 from app.api.qt_projects import ns as qt_projects_ns
 from app.api.qt_testcases import ns as qt_testcases_ns
 from app.api.qt_recording import ns as qt_recording_ns
@@ -28,6 +32,10 @@ api.add_namespace(vector_ns, path="/vector")
 api.add_namespace(health_ns, path="/health")
 api.add_namespace(recording_ns, path="/recording")
 api.add_namespace(batch_runs_ns, path="/batch-runs")
+api.add_namespace(statistics_ns, path="/statistics")
+api.add_namespace(categories_ns, path="/categories")
+api.add_namespace(import_tasks_ns, path="/import-tasks")
+api.add_namespace(llm_configs_ns, path="/llm-configs")
 api.add_namespace(qt_projects_ns, path="/qt/projects")
 api.add_namespace(qt_testcases_ns, path="/qt/testcases")
 api.add_namespace(qt_recording_ns, path="/qt/recording")

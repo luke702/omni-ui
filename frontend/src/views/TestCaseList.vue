@@ -15,6 +15,12 @@
         </div>
       </div>
       <div class="header-actions">
+        <button class="action-btn btn-secondary" @click="handleExport">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+          导出Excel
+        </button>
         <router-link to="/batch-runs" class="action-btn btn-secondary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -402,6 +408,7 @@ import { useProjectStore } from '@/stores/project'
 import { getExecution, getExecutionLogs } from '@/api/executions'
 import { executeTestCase, executeTestCaseAI } from '@/api/testcases'
 import { createBatchRun, updateBatchRun } from '@/api/batchRuns'
+import { exportTestCases } from '@/api/import'
 import { buildReportHtml, downloadReport } from '@/utils/executionReport'
 import { ElMessage, ElMessageBox } from 'element-plus'
 
@@ -722,6 +729,22 @@ function runAllCases() {
   openBatchConfigDialog()
 }
 
+async function handleExport() {
+  if (!list.value.length) {
+    ElMessage.warning('没有可导出的用例')
+    return
+  }
+  
+  try {
+    ElMessage.info('正在导出...')
+    await exportTestCases(projectId.value || null)
+    ElMessage.success('导出成功')
+  } catch (e) {
+    console.error('Export failed:', e)
+    ElMessage.error(e.message || '导出失败')
+  }
+}
+
 function executionHistoryLink(row) {
   const pid = projectId.value || row.project_id
   const path = pid ? `/projects/${pid}/executions` : '/executions'
@@ -902,10 +925,7 @@ async function handleDelete(row) {
   border-color: var(--primary);
 }
 
-.action-btn.btn-primary:hover {
-  background: var(--primary-dark);
-  border-color: var(--primary-dark);
-}
+
 
 .action-btn.btn-secondary {
   color: var(--text-primary);

@@ -9,6 +9,14 @@
           <router-link to="/projects" class="nav-link">Web 自动化</router-link>
           <router-link to="/qt/projects" class="nav-link">Qt 自动化</router-link>
           <div class="nav-divider" />
+          <router-link to="/statistics" class="nav-link">
+            <el-icon class="nav-icon"><DataAnalysis /></el-icon>
+            统计看板
+          </router-link>
+          <router-link to="/import" class="nav-link">
+            <el-icon class="nav-icon"><Upload /></el-icon>
+            Excel导入
+          </router-link>
           
           <!-- 用户信息下拉菜单 -->
           <el-dropdown trigger="click" @command="handleCommand">
@@ -33,6 +41,10 @@
                 <el-dropdown-item command="settings">
                   <el-icon><Setting /></el-icon>
                   <span>个人设置</span>
+                </el-dropdown-item>
+                <el-dropdown-item command="llm">
+                  <el-icon><Cpu /></el-icon>
+                  <span>LLM 配置</span>
                 </el-dropdown-item>
                 <el-dropdown-item divided command="logout">
                   <el-icon><SwitchButton /></el-icon>
@@ -93,7 +105,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { updateProfile, changePassword } from '@/api/auth'
 import { ElMessage } from 'element-plus'
-import { ArrowDown, SwitchButton, Setting } from '@element-plus/icons-vue'
+import { ArrowDown, SwitchButton, Setting, DataAnalysis, Upload, Cpu } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -124,6 +136,8 @@ function handleCommand(command) {
     logout()
   } else if (command === 'settings') {
     openSettings()
+  } else if (command === 'llm') {
+    router.push('/settings/llm')
   }
 }
 
@@ -264,6 +278,13 @@ onMounted(() => {
   text-decoration: none;
   border-radius: var(--radius-sm);
   transition: color 0.15s ease, background 0.15s ease;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nav-icon {
+  font-size: 14px;
 }
 
 .nav-link:hover {

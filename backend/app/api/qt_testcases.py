@@ -43,6 +43,7 @@ def _serialize_case(tc):
         "remark": (tc.remark or "").strip() or None,
         "steps": tc.steps or [],
         "steps_count": len(tc.steps or []),
+        "prompt_config": tc.prompt_config,
         "created_at": tc.created_at.isoformat() if tc.created_at else None,
         "updated_at": tc.updated_at.isoformat() if tc.updated_at else None,
     }
@@ -117,6 +118,8 @@ class QtTestCaseDetail(Resource):
             if not ok:
                 return api_error(msg), 400
             tc.steps = data.get("steps") or []
+        if "prompt_config" in data:
+            tc.prompt_config = (data.get("prompt_config") or "").strip() or None
         db.session.commit()
         return api_success(_serialize_case(tc))
 

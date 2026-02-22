@@ -6,7 +6,7 @@ from werkzeug.exceptions import NotFound
 from dotenv import load_dotenv
 
 from app.config import get_config, config_by_name
-from app.extensions import db, migrate, jwt, cors, limiter
+from app.extensions import db, migrate, jwt, cors, limiter, socketio
 from app.utils.response import api_error
 
 
@@ -116,6 +116,13 @@ def create_app(config_name: str | None = None) -> Flask:
             return send_from_directory(_qt_screenshot_dir, path)
         except NotFound:
             abort(404)
+
+    # Initialize SocketIO for real-time updates
+    socketio.init_app(app)
+    from app.websocket import ws_manager, init_socketio_events
+    ws_manager.init_app(socketio)
+    init_socketio_events(socketio)
+    app.logger.info("[WebSocket] SocketIO initialized")
 
     return app
 

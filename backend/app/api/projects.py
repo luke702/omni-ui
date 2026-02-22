@@ -45,6 +45,7 @@ def _serialize_project(p):
         "description": (p.description or "").strip() or None,
         "openai_base_url": (p.openai_base_url or "").strip() or None,
         "api_key_configured": bool((p.api_key_encrypted or "").strip()),
+        "llm_config_id": str(p.llm_config_id) if p.llm_config_id else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
     }
 
@@ -78,6 +79,10 @@ class ProjectList(Resource):
         raw_key = (data.get("api_key") or "").strip()
         if raw_key:
             p.api_key_encrypted = encrypt_password(raw_key)
+        # LLM config assignment
+        llm_config_id = data.get("llm_config_id")
+        if llm_config_id and is_valid_uuid(llm_config_id):
+            p.llm_config_id = uuid.UUID(llm_config_id)
         db.session.add(p)
         db.session.commit()
         return api_success(_serialize_project(p)), 201
@@ -114,6 +119,12 @@ class ProjectDetail(Resource):
         if "api_key" in data:
             raw_key = (data.get("api_key") or "").strip()
             proj.api_key_encrypted = encrypt_password(raw_key) if raw_key else None
+        if "llm_config_id" in data:
+            llm_config_id = data.get("llm_config_id")
+            if llm_config_id and is_valid_uuid(llm_config_id):
+                proj.llm_config_id = uuid.UUID(llm_config_id)
+            else:
+                proj.llm_config_id = None
         db.session.commit()
         return api_success(_serialize_project(proj))
 

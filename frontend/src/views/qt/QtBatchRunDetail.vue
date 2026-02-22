@@ -130,18 +130,23 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getQtBatchRun, getQtExecution } from '@/api/qt'
 import { buildQtReportHtml, downloadReport } from '@/utils/executionReport'
 import { ElMessage } from 'element-plus'
 import { Loading } from '@element-plus/icons-vue'
+import { useWebSocket } from '@/utils/websocket'
 
 const route = useRoute()
 const router = useRouter()
 const loading = ref(true)
 const detailData = ref({})
 const detailItems = ref([])
+
+// WebSocket
+const { connect, subscribeBatch, unsubscribeBatch, on } = useWebSocket()
+let wsUnsubscribe = null
 
 // 通过率
 const passRate = computed(() => {
@@ -152,6 +157,29 @@ const passRate = computed(() => {
 
 onMounted(async () => {
   await loadDetail()
+  
+  // Connect WebSocket for real-time updates
+  connect()
+  
+  const batchId = route.params.batchId
+  if (batchId) {
+    subscribeBatch(batchId)
+    
+    // Listen for batch updates
+    wsUnsubscribe = on('batch_update', (data) => {
+      if (data.batch_id === batchId) {
+        loadDetail()
+      }
+    })
+  }
+})
+
+onUnmounted(() => {
+  const batchId = route.params.batchId
+  if (batchId) {
+    unsubscribeBatch(batchId)
+  }
+  if (wsUnsubscribe) wsUnsubscribe()
 })
 
 async function loadDetail() {

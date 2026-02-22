@@ -22,6 +22,7 @@ def run_assertion_evaluation(
     page: Any,
     assertion_text: str,
     project: Optional[Any] = None,
+    testcase: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """
     用 LLM Agent 评估当前页面是否满足断言描述。必须通过 assert_success 或 assert_failure 得到结论。
@@ -41,10 +42,13 @@ def run_assertion_evaluation(
         current_app.logger.warning("LangChain not available for assertion evaluation: %s", e)
         return {"passed": False, "message": "LangChain 未安装，无法进行 AI 断言评估。请执行: pip install langchain langchain-core langchain-openai", "logs": []}
 
-    from app.utils.ai_config import get_project_ai_config
-    api_key, base_url = get_project_ai_config(project)
+    from app.utils.ai_config import get_project_ai_config, get_project_ai_config_full
+    api_key, base_url, extra_config = get_project_ai_config_full(project)
     if not api_key:
         return {"passed": False, "message": "未配置项目 AI API Key（请在项目中配置 AI 地址与 API Key）", "logs": []}
+    
+    # Get model from config or use default
+    model = extra_config.get("model", "deepseek-chat") if extra_config else "deepseek-chat"
 
     try:
         # 解析断言文本中的 @api、@txt、@markdown、@docs、@pdf，拉取内容并注入上下文
@@ -132,7 +136,7 @@ def run_assertion_evaluation(
             assert_success,
             assert_failure,
         ]
-        system_prompt = (
+        base_system_prompt = (
             "你是一个自动化测试断言评估助手。根据用户给出的断言描述，结合当前页面内容（通过 get_page_text 获取）"
             "以及可选的 API 文档（通过 get_api_doc 获取），判断当前页面是否满足该断言。"
             "断言描述中可能包含 [Ref: 1]、[Ref: 2] 等占位符，对应下方的「参考资料」块（由 @api、@txt、@markdown、@docs、@pdf 拉取），请结合这些参考资料与页面内容完成判断。"
@@ -140,8 +144,24 @@ def run_assertion_evaluation(
             "你必须先调用 get_page_text 查看页面内容；若断言涉及接口或文档再调用 get_api_doc。"
             "最后你必须且只能调用 assert_success(理由) 或 assert_failure(理由) 之一给出结论，理由用中文简短说明。"
         )
+        
+        # Get custom prompts from organization and testcase
+        org_id = str(getattr(project, 'org_id', '')) if project else None
+        testcase_prompt = getattr(testcase, 'prompt_config', None) if testcase else None
+        
+        if org_id:
+            try:
+                from app.services.prompt_service import get_assertion_prompt_with_custom, ensure_default_prompts
+                ensure_default_prompts(org_id)
+                system_prompt = get_assertion_prompt_with_custom(org_id, base_system_prompt, testcase_prompt=testcase_prompt)
+            except Exception as e:
+                current_app.logger.warning("Failed to load custom assertion prompts: %s", e)
+                system_prompt = base_system_prompt
+        else:
+            system_prompt = base_system_prompt
+        
         llm = ChatOpenAI(
-            model="deepseek-chat",
+            model=model,
             openai_api_key=api_key,
             openai_api_base=base_url,
             temperature=0,

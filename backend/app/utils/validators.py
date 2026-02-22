@@ -5,6 +5,7 @@ from typing import Any
 VALID_ACTIONS = {
     "navigate", "click", "fill", "get_text", "wait_for_selector",
     "assert_visible", "assert_text", "screenshot", "login",
+    "ai_action", "wait",  # AI-executable action and wait action
 }
 
 
@@ -35,9 +36,10 @@ def validate_step(step: Any) -> tuple[bool, str]:
     action = step.get("action")
     if action not in VALID_ACTIONS:
         return False, f"invalid action: {action}"
+    # ai_action, wait, navigate, screenshot, login don't require selector
+    no_selector_required = {"ai_action", "wait", "navigate", "screenshot", "login"}
     if action in ("click", "fill", "get_text", "wait_for_selector", "assert_visible", "assert_text"):
         if "selector" not in step or step.get("selector") is None:
-            # selector can be null only for navigate, screenshot, login
             return False, "selector required for this action"
     if action == "fill":
         if "value" not in step:

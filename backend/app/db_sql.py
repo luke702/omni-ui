@@ -33,21 +33,62 @@ def _ensure_migrations_table(engine):
 
 
 def _split_sql(content: str):
-    """按分号拆成多条 SQL，去掉空语句和仅注释的语句。"""
-    # 简单按 ; 拆分，去掉 -- 开头的整行注释
+    """按分号拆成多条 SQL，去掉空语句和仅注释的语句。
+    
+    支持 PostgreSQL 的 DO $$ ... END $$ 块（块内分号不作为分隔符）。
+    """
     statements = []
-    for raw in re.split(r";\s*\n", content):
-        stmt = raw.strip()
-        if not stmt:
+    current_stmt = []
+    in_dollar_block = False
+    
+    for line in content.splitlines():
+        stripped = line.strip()
+        
+        # 跳过空行和纯注释行
+        if not stripped or stripped.startswith("--"):
             continue
-        lines = []
-        for line in stmt.splitlines():
-            line = line.strip()
-            if line.startswith("--") or not line:
+        
+        # 检测 $$ 块的开始和结束
+        dollar_count = stripped.count("$$")
+        if dollar_count > 0:
+            if not in_dollar_block:
+                # 进入 $$ 块
+                in_dollar_block = True
+                current_stmt.append(stripped)
+                # 检查是否在同一行结束（如 DO $$ ... $$;）
+                if dollar_count >= 2:
+                    in_dollar_block = False
+                    if stripped.endswith(";"):
+                        statements.append(" ".join(current_stmt).rstrip(";"))
+                        current_stmt = []
                 continue
-            lines.append(line)
-        if lines:
-            statements.append(" ".join(lines))
+            else:
+                # 在 $$ 块中，检查是否结束
+                current_stmt.append(stripped)
+                if dollar_count >= 2 or "END $$" in stripped.upper() or stripped.rstrip().endswith("$$;"):
+                    in_dollar_block = False
+                    if stripped.rstrip().endswith(";"):
+                        statements.append(" ".join(current_stmt).rstrip(";"))
+                        current_stmt = []
+                continue
+        
+        # 在 $$ 块内部，整行添加
+        if in_dollar_block:
+            current_stmt.append(stripped)
+            continue
+        
+        # 普通语句处理
+        if stripped.endswith(";"):
+            current_stmt.append(stripped.rstrip(";"))
+            statements.append(" ".join(current_stmt))
+            current_stmt = []
+        else:
+            current_stmt.append(stripped)
+    
+    # 处理最后未结束的语句
+    if current_stmt:
+        statements.append(" ".join(current_stmt))
+    
     return statements
 
 

@@ -36,9 +36,18 @@ class TestCaseList(Resource):
         """List test cases; optional project_id filter."""
         org = _org_id()
         project_id = request.args.get("project_id")
+        category_id = request.args.get("category_id")
+        tag = request.args.get("tag")
+        
         q = TestCase.query.filter_by(org_id=org)
         if project_id and is_valid_uuid(project_id):
             q = q.filter_by(project_id=project_id)
+        if category_id and is_valid_uuid(category_id):
+            q = q.filter_by(category_id=category_id)
+        if tag:
+            # Filter by tag (JSON array contains)
+            q = q.filter(TestCase.tags.contains([tag]))
+        
         cases = q.all()
         return api_success([{
             "id": str(c.id),
@@ -46,6 +55,9 @@ class TestCaseList(Resource):
             "name": c.name,
             "remark": (c.remark or "").strip() or None,
             "steps_count": len(c.steps or []),
+            "category_id": str(c.category_id) if c.category_id else None,
+            "tags": c.tags or [],
+            "has_prompt": bool(c.prompt_config),
             "created_at": c.created_at.isoformat() if c.created_at else None,
         } for c in cases])
 
@@ -56,20 +68,44 @@ class TestCaseList(Resource):
         name = (data.get("name") or "").strip()
         project_id = data.get("project_id")
         steps = data.get("steps")
+        category_id = data.get("category_id")
+        tags = data.get("tags", [])
+        prompt_config = (data.get("prompt_config") or "").strip() or None
+        
         if not name or not project_id:
             return api_error("name and project_id required"), 400
         if not is_valid_uuid(project_id):
             return api_error("Invalid project_id"), 400
+        
         proj = db.session.get(Project, project_id)
         if not proj or str(proj.org_id) != str(_org_id()):
             return api_error("Project not found"), 404
+        
         ok, msg = validate_steps(steps)
         if not ok:
             return api_error(msg), 400
         steps = steps or []
         uid = _user_id()
         remark = (data.get("remark") or "").strip() or None
-        tc = TestCase(org_id=_org_id(), project_id=project_id, name=name, remark=remark, steps=steps, created_by=uid)
+        
+        # Validate category_id if provided
+        if category_id and is_valid_uuid(category_id):
+            from app.models import Category
+            cat = db.session.get(Category, category_id)
+            if not cat or str(cat.org_id) != str(_org_id()):
+                category_id = None
+        
+        tc = TestCase(
+            org_id=_org_id(), 
+            project_id=project_id, 
+            name=name, 
+            remark=remark, 
+            steps=steps, 
+            created_by=uid,
+            category_id=category_id,
+            tags=tags if isinstance(tags, list) else [],
+            prompt_config=prompt_config
+        )
         db.session.add(tc)
         db.session.commit()
         return api_success({"id": str(tc.id), "name": tc.name}), 201
@@ -88,6 +124,9 @@ class TestCaseDetail(Resource):
             "name": tc.name,
             "remark": (tc.remark or "").strip() or None,
             "steps": tc.steps or [],
+            "category_id": str(tc.category_id) if tc.category_id else None,
+            "tags": tc.tags or [],
+            "prompt_config": tc.prompt_config,
             "created_at": tc.created_at.isoformat() if tc.created_at else None,
         })
 
@@ -106,6 +145,22 @@ class TestCaseDetail(Resource):
             tc.steps = data["steps"] or []
         if "remark" in data:
             tc.remark = (data.get("remark") or "").strip() or None
+        if "category_id" in data:
+            category_id = data.get("category_id")
+            if category_id and is_valid_uuid(category_id):
+                from app.models import Category
+                cat = db.session.get(Category, category_id)
+                if cat and str(cat.org_id) == str(_org_id()):
+                    tc.category_id = category_id
+                else:
+                    tc.category_id = None
+            else:
+                tc.category_id = None
+        if "tags" in data:
+            tags = data.get("tags")
+            tc.tags = tags if isinstance(tags, list) else []
+        if "prompt_config" in data:
+            tc.prompt_config = (data.get("prompt_config") or "").strip() or None
         db.session.commit()
         return api_success({"id": str(tc.id)})
 

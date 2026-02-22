@@ -45,6 +45,7 @@ def _serialize(p):
         "description": (p.description or "").strip() or None,
         "openai_base_url": p.openai_base_url,
         "api_key_configured": p.api_key_configured,
+        "llm_config_id": str(p.llm_config_id) if p.llm_config_id else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,
     }
 
@@ -76,6 +77,10 @@ class QtProjectList(Resource):
         )
         if data.get("api_key"):
             proj.api_key = data.get("api_key")
+        # LLM config assignment
+        llm_config_id = data.get("llm_config_id")
+        if llm_config_id and is_valid_uuid(llm_config_id):
+            proj.llm_config_id = uuid.UUID(llm_config_id)
         db.session.add(proj)
         db.session.commit()
         return api_success(_serialize(proj)), 201
@@ -110,6 +115,12 @@ class QtProjectDetail(Resource):
             proj.openai_base_url = (data.get("openai_base_url") or "").strip() or None
         if "api_key" in data and data.get("api_key"):
             proj.api_key = data.get("api_key")
+        if "llm_config_id" in data:
+            llm_config_id = data.get("llm_config_id")
+            if llm_config_id and is_valid_uuid(llm_config_id):
+                proj.llm_config_id = uuid.UUID(llm_config_id)
+            else:
+                proj.llm_config_id = None
         db.session.commit()
         return api_success(_serialize(proj))
 

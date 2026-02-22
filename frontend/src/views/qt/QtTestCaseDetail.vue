@@ -321,6 +321,28 @@
         </template>
       </el-dialog>
     </div>
+
+    <!-- 用例级提示词配置 -->
+    <div class="card prompt-card">
+      <div class="card-header">
+        <h3 class="card-title">用例提示词</h3>
+        <el-button size="small" text type="primary" @click="showPromptHelp = !showPromptHelp">
+          {{ showPromptHelp ? '隐藏说明' : '使用说明' }}
+        </el-button>
+      </div>
+      <div v-if="showPromptHelp" class="prompt-help">
+        <p><strong>用例提示词</strong>会在 AI 执行此用例时注入到系统提示中，用于定制化测试行为。</p>
+        <p>优先级：<span class="highlight">用例提示词</span> > 组织级提示词 > 默认提示词</p>
+      </div>
+      <div class="prompt-content">
+        <el-input
+          v-model="promptConfig"
+          type="textarea"
+          :rows="4"
+          placeholder="在此输入用例级别的自定义提示词（可选）"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -338,6 +360,8 @@ const caseId = computed(() => route.params.caseId || '')
 const caseName = ref('')
 const steps = ref([])
 const saving = ref(false)
+const promptConfig = ref('')
+const showPromptHelp = ref(false)
 
 // 统计数据
 const actionStepsCount = computed(() => steps.value.filter(s => !isAssertAction(s.action)).length)
@@ -398,6 +422,7 @@ onMounted(async () => {
     const data = res.data?.data ?? res.data
     caseName.value = data?.name ?? ''
     steps.value = normalizeCaseSteps(data)
+    promptConfig.value = data?.prompt_config || ''
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || '加载失败')
   }
@@ -593,7 +618,10 @@ function applyAdd() {
 
 async function save() {
   try {
-    await updateQtTestCase(caseId.value, { steps: steps.value })
+    await updateQtTestCase(caseId.value, { 
+      steps: steps.value,
+      prompt_config: promptConfig.value.trim() || null
+    })
     ElMessage.success('已保存')
   } catch (e) {
     ElMessage.error(e?.response?.data?.message || '保存失败')
@@ -894,5 +922,42 @@ function confirmAssertionEdit() {
   border-radius: 4px; 
   font-size: 11px; 
   color: var(--el-text-color-secondary);
+}
+
+/* 提示词配置卡片 */
+.prompt-card {
+  margin-top: 16px;
+  padding: 0;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+}
+
+.prompt-card .card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.prompt-help {
+  padding: 12px 20px;
+  background: var(--primary-bg, #eff6ff);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.prompt-help p {
+  margin: 0 0 6px 0;
+}
+
+.prompt-help .highlight {
+  color: var(--primary, #3b82f6);
+  font-weight: 600;
+}
+
+.prompt-content {
+  padding: 16px 20px;
 }
 </style>

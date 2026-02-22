@@ -1,4 +1,4 @@
-"""Qt project model: app_path, app_args, working_dir, AI config."""
+"""Qt project model: app_path, app_args, working_dir, AI config, llm_config_id."""
 import uuid
 from datetime import datetime
 
@@ -19,6 +19,7 @@ class QtProject(db.Model):
     openai_base_url = db.Column(db.String(500))
     _api_key = db.Column("api_key", db.Text)
     api_key_configured = db.Column(db.Boolean, default=False)
+    llm_config_id = db.Column(db.UUID(as_uuid=True), db.ForeignKey("llm_configs.id"), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
 
     test_cases = db.relationship(
@@ -35,6 +36,9 @@ class QtProject(db.Model):
         cascade="all, delete-orphan",
         foreign_keys="QtRecordingSession.qt_project_id",
     )
+    
+    # Relationship to LLM config
+    llm_config = db.relationship("LLMConfig", backref="qt_projects")
 
     @property
     def api_key(self):
@@ -63,5 +67,6 @@ class QtProject(db.Model):
             "description": self.description,
             "openai_base_url": self.openai_base_url,
             "api_key_configured": self.api_key_configured,
+            "llm_config_id": str(self.llm_config_id) if self.llm_config_id else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }

@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 # Lazy imports inside functions to avoid loading langchain at app startup when not needed.
 
 
-def agent_execute_step(step: Dict[str, Any], page: Any, project: Optional[Any] = None) -> Dict[str, Any]:
+def agent_execute_step(step: Dict[str, Any], page: Any, project: Optional[Any] = None, testcase: Optional[Any] = None) -> Dict[str, Any]:
     """
     Execute one step via LLM agent when rule engine cannot. Returns result dict.
     Uses LangChain create_tool_calling_agent with single tool call.
@@ -21,6 +21,9 @@ def agent_execute_step(step: Dict[str, Any], page: Any, project: Optional[Any] =
         "value": step.get("value"),
         "assertion": step.get("assertion"),
         "ai_assertion": step.get("ai_assertion"),
+        "remark": step.get("remark"),
+        "ai_instruction": step.get("ai_instruction"),
+        "url": step.get("url"),  # For navigate action
     }
     if can_execute_by_rules(normalized):
         return rule_run(normalized, page, project=project)
@@ -34,13 +37,16 @@ def agent_execute_step(step: Dict[str, Any], page: Any, project: Optional[Any] =
         current_app.logger.warning("LangChain not available, falling back to rule engine")
         return rule_run(normalized, page, project=project)
 
-    from app.utils.ai_config import get_project_ai_config
-    api_key, base_url = get_project_ai_config(project)
+    from app.utils.ai_config import get_project_ai_config, get_project_ai_config_full
+    api_key, base_url, extra_config = get_project_ai_config_full(project)
     if not api_key:
         return rule_run(normalized, page, project=project)
+    
+    # Get model from config or use default
+    model = extra_config.get("model", "deepseek-chat") if extra_config else "deepseek-chat"
 
     llm = ChatOpenAI(
-        model="deepseek-chat",
+        model=model,
         openai_api_key=api_key,
         openai_api_base=base_url,
         temperature=0,
@@ -104,8 +110,26 @@ def agent_execute_step(step: Dict[str, Any], page: Any, project: Optional[Any] =
             return r.get("message", "ok")
         tools.append(login)
 
+    # Base system prompt
+    base_system_prompt = "You are a browser automation assistant. Execute exactly one tool call for the user request."
+    
+    # Get custom prompts from organization and testcase
+    org_id = str(getattr(project, 'org_id', '')) if project else None
+    testcase_prompt = getattr(testcase, 'prompt_config', None) if testcase else None
+    
+    if org_id:
+        try:
+            from app.services.prompt_service import get_system_prompt_with_custom, ensure_default_prompts
+            ensure_default_prompts(org_id)
+            system_prompt = get_system_prompt_with_custom(org_id, base_system_prompt, testcase_prompt=testcase_prompt)
+        except Exception as e:
+            current_app.logger.warning("Failed to load custom prompts: %s", e)
+            system_prompt = base_system_prompt
+    else:
+        system_prompt = base_system_prompt
+    
     prompt = ChatPromptTemplate.from_messages([
-        ("system", "You are a browser automation assistant. Execute exactly one tool call for the user request."),
+        ("system", system_prompt),
         ("human", "{input}"),
         MessagesPlaceholder(variable_name="agent_scratchpad"),
     ])

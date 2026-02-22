@@ -14,6 +14,7 @@ class QtTestCase(db.Model):
     name = db.Column(db.String(200), nullable=False)
     remark = db.Column(db.Text)
     steps = db.Column(db.JSON, nullable=False, default=list)
+    prompt_config = db.Column(db.Text)  # 用例级别的提示词配置
     created_at = db.Column(db.DateTime, default=datetime.now)  # 使用本地时间
     updated_at = db.Column(db.DateTime, onupdate=datetime.now)  # 使用本地时间
 

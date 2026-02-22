@@ -5,12 +5,14 @@ from flask_jwt_extended import JWTManager
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from flask_socketio import SocketIO
 
 db = SQLAlchemy()
 migrate = Migrate()
 jwt = JWTManager()
 cors = CORS()
 limiter = Limiter(key_func=get_remote_address)
+socketio = SocketIO(cors_allowed_origins="*", async_mode="threading", logger=False, engineio_logger=False)
 
 # Redis client for non-Celery use (e.g. cache)
 _redis_client = None

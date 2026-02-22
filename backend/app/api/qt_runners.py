@@ -183,12 +183,15 @@ class QtRunnerTasks(Resource):
                     "id": str(tc.id),
                     "name": tc.name,
                     "steps": tc.steps or [],
+                    "prompt_config": tc.prompt_config,
+                    "org_id": str(tc.org_id),
                 } if tc else None,
                 "project": {
                     "id": str(proj.id),
                     "app_path": proj.app_path,
                     "app_args": proj.app_args or None,
                     "working_dir": proj.working_dir or None,
+                    "org_id": str(proj.org_id),
                 } if proj else None,
             }
             

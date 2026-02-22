@@ -155,6 +155,21 @@
         <el-form-item label="AI API Key">
           <el-input v-model="form.api_key" type="password" show-password placeholder="编辑时不修改请留空" />
         </el-form-item>
+        <el-form-item label="LLM 配置">
+          <el-select v-model="form.llm_config_id" placeholder="选择 LLM 配置或使用默认" clearable style="width: 100%">
+            <el-option 
+              v-for="cfg in validLlmConfigs" 
+              :key="cfg.id" 
+              :label="cfg.provider_name || cfg.provider_id || '未命名配置'" 
+              :value="cfg.id"
+            >
+              <span>{{ cfg.provider_name || cfg.provider_id || '未命名配置' }}</span>
+              <span style="color: var(--text-secondary); margin-left: 8px; font-size: 12px;">{{ cfg.model || '未设置模型' }}</span>
+            </el-option>
+          </el-select>
+          <span v-if="llmConfigs.length === 0" class="form-hint" style="color: #f59e0b;">请先在 LLM 配置页面添加配置</span>
+          <span v-else class="form-hint">选择后将使用该配置的 API Key 和模型参数</span>
+        </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="form.description" type="textarea" :rows="3" placeholder="可选" />
         </el-form-item>
@@ -172,10 +187,12 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useProjectStore } from '@/stores/project'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { getLLMConfigs } from '@/api/llm'
 
 const router = useRouter()
 const projectStore = useProjectStore()
 const projects = ref([])
+const llmConfigs = ref([])
 const searchKeyword = ref('')
 const dialogVisible = ref(false)
 const editingId = ref(null)
@@ -185,6 +202,7 @@ const form = reactive({
   login_url: '',
   openai_base_url: '',
   api_key: '',
+  llm_config_id: null,
   description: '',
 })
 
@@ -203,8 +221,21 @@ const configuredCount = computed(() => {
   return projects.value.filter(p => p.api_key_configured).length
 })
 
+const validLlmConfigs = computed(() => {
+  return llmConfigs.value.filter(c => c && c.id)
+})
+
 onMounted(async () => {
   projects.value = await projectStore.fetchList()
+  // Load LLM configs
+  try {
+    const res = await getLLMConfigs()
+    const data = res.data?.data ?? res.data ?? {}
+    llmConfigs.value = data.configs ?? []
+    console.log('LLM configs loaded:', llmConfigs.value)
+  } catch (e) {
+    console.error('Failed to load LLM configs:', e)
+  }
 })
 
 function goToTestcases(row) {
@@ -219,6 +250,7 @@ function showDialog(row) {
     form.login_url = row.login_url || ''
     form.openai_base_url = row.openai_base_url || ''
     form.api_key = ''
+    form.llm_config_id = row.llm_config_id || null
     form.description = row.description || ''
   } else {
     form.name = ''
@@ -226,6 +258,7 @@ function showDialog(row) {
     form.login_url = ''
     form.openai_base_url = ''
     form.api_key = ''
+    form.llm_config_id = null
     form.description = ''
   }
   dialogVisible.value = true
@@ -242,6 +275,7 @@ async function submitForm() {
     login_url: form.login_url || undefined,
     openai_base_url: form.openai_base_url || undefined,
     description: form.description || undefined,
+    llm_config_id: form.llm_config_id || null,  // 始终发送，即使为空
   }
   if (form.api_key) payload.api_key = form.api_key
   try {
@@ -363,10 +397,7 @@ async function handleDelete(row) {
   border-color: var(--primary);
 }
 
-.action-btn.btn-primary:hover {
-  background: var(--primary-dark);
-  border-color: var(--primary-dark);
-}
+
 
 /* 统计卡片 */
 .stats-row {
@@ -599,6 +630,13 @@ async function handleDelete(row) {
 
 .footer-btn.btn-danger:hover {
   background: var(--danger-bg);
+}
+
+.form-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+  display: block;
 }
 
 /* 响应式 */

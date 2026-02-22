@@ -10,6 +10,12 @@ def step_to_description(step: Dict[str, Any]) -> str:
     assertion = step.get("assertion") or ""
     ai_assertion = step.get("ai_assertion") or ""
     remark = step.get("remark") or ""
+    ai_instruction = step.get("ai_instruction") or ""
+    
+    # For ai_action, use ai_instruction or remark as the main description
+    if action == "ai_action" and (ai_instruction or remark):
+        return ai_instruction or remark
+    
     parts = [f"Action: {action}"]
     if selector:
         parts.append(f"Selector: {selector}")
@@ -21,4 +27,6 @@ def step_to_description(step: Dict[str, Any]) -> str:
         parts.append(f"AI Assertion: {ai_assertion}")
     if remark:
         parts.append(f"Remark: {remark}")
+    if ai_instruction:
+        parts.append(f"AI Instruction: {ai_instruction}")
     return ". ".join(parts)
