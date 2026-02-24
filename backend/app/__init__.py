@@ -2,7 +2,6 @@
 import os
 import logging
 from flask import Flask, send_from_directory, abort
-from werkzeug.exceptions import NotFound
 from dotenv import load_dotenv
 
 from app.config import get_config, config_by_name
@@ -12,7 +11,10 @@ from app.utils.response import api_error
 
 def create_app(config_name: str | None = None) -> Flask:
     """Create and configure the Flask application."""
+    # 先加载 cwd 的 .env，再加载 backend 目录的 .env（后者覆盖，保证本地开发配置正确）
     load_dotenv()
+    backend_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    load_dotenv(os.path.join(backend_root, ".env"))
 
     app = Flask(__name__)
     config_class = config_by_name.get(config_name, get_config()) if config_name else get_config()
@@ -82,8 +84,13 @@ def create_app(config_name: str | None = None) -> Flask:
     @app.errorhandler(Exception)
     def handle_exception(e):
         from flask import jsonify
+        from werkzeug.exceptions import HTTPException
         import traceback
         import logging
+
+        # HTTPException（如 NotFound 404）按原状态码返回
+        if isinstance(e, HTTPException):
+            return e.get_response()
         
         # 记录异常日志
         logging.error(f"Unhandled exception: {str(e)}")
@@ -117,10 +124,7 @@ def create_app(config_name: str | None = None) -> Flask:
     _qt_screenshot_dir = os.path.join(_backend_root, "static", "qt_executions")
     @app.route("/static/qt_executions/<path:path>")
     def serve_qt_execution_static(path):
-        try:
-            return send_from_directory(_qt_screenshot_dir, path)
-        except NotFound:
-            abort(404)
+        return send_from_directory(_qt_screenshot_dir, path)
 
     # Initialize SocketIO for real-time updates
     socketio.init_app(app)

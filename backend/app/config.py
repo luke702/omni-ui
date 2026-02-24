@@ -33,6 +33,9 @@ class Config:
     PLAYWRIGHT_BROWSER = os.getenv("PLAYWRIGHT_BROWSER", "chromium")
     PLAYWRIGHT_HEADLESS = os.getenv("PLAYWRIGHT_HEADLESS", "true").lower() == "true"
     EXECUTION_TIMEOUT = int(os.getenv("EXECUTION_TIMEOUT", "600"))
+    # 录屏分辨率（开启录屏时生效），默认 1280x720，可改为 1920x1080 等
+    PLAYWRIGHT_VIDEO_WIDTH = int(os.getenv("PLAYWRIGHT_VIDEO_WIDTH", "1280"))
+    PLAYWRIGHT_VIDEO_HEIGHT = int(os.getenv("PLAYWRIGHT_VIDEO_HEIGHT", "720"))
 
     SCREENSHOT_STORAGE = os.getenv("SCREENSHOT_STORAGE", "local")
     SCREENSHOT_BASE_URL = os.getenv("SCREENSHOT_BASE_URL", "http://localhost:5001/static/executions")

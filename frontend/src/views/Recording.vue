@@ -169,7 +169,9 @@ function openStartUrl() {
     ElMessage.warning('请输入录制URL')
     return
   }
-  window.open(startUrl.value, '_blank')
+  // 使用 width/height 等特征打开新窗口（而非新页签）
+  const features = 'noopener,noreferrer,width=1280,height=800,menubar=no,toolbar=no,location=yes,scrollbars=yes'
+  window.open(startUrl.value, '_blank', features)
 }
 
 async function stop() {

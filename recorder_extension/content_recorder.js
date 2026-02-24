@@ -127,6 +127,10 @@ function toast(msg) {
   let lastFillTimer = null
   let lastFillSel = ''
   let lastFillValue = ''
+  // 同一元素短时间内的重复 click 只录一条（防抖，避免双击/冒泡导致重复步骤）
+  const CLICK_DEBOUNCE_MS = 500
+  let lastClickSelector = ''
+  let lastClickTime = 0
 
   // Record initial navigate（带 timestamp，供后端计算步骤间隔）
   postStep(sessionId, stepPayload('navigate', null, window.location.href, null, null))
@@ -152,6 +156,10 @@ function toast(msg) {
     const t = e.target && e.target.closest ? e.target.closest('*') : e.target
     const sel = buildSelector(t)
     if (!sel) return
+    const now = Date.now()
+    if (sel === lastClickSelector && now - lastClickTime < CLICK_DEBOUNCE_MS) return
+    lastClickSelector = sel
+    lastClickTime = now
     postStep(sessionId, stepPayload('click', sel, null, null, null))
       .catch((err) => toast('录制 click 失败：' + String(err.message || err)))
   }, true)

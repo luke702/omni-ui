@@ -68,6 +68,14 @@ def _normalize_and_merge(existing_steps: list, new_step: dict) -> list:
                 last["timestamp"] = ts
             return steps
 
+    # 合并连续同一元素的 click，避免一次点击被录成多条（双击/冒泡/重复上报）
+    if action == "click" and selector and steps:
+        last = steps[-1]
+        if last.get("action") == "click" and last.get("selector") == selector:
+            if ts is not None:
+                last["timestamp"] = ts
+            return steps
+
     # 计算与上一步的时间间隔（毫秒），供执行时按间隔等待
     delay_before_ms = 0
     if steps:

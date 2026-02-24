@@ -10,8 +10,38 @@ from datetime import datetime
 from flask import current_app
 # 导入中文字体配置
 from playwright_font_config import get_browser_context_args, setup_chinese_environment
+from app.utils.playwright_browser import get_playwright_browsers_path
 
 logger = logging.getLogger(__name__)
+
+
+def _playwright_ffmpeg_available() -> bool:
+    """检测当前 Playwright 浏览器目录下的 ffmpeg 是否已安装（录屏需要）。"""
+    base = get_playwright_browsers_path()
+    exe_name = "ffmpeg-win64.exe" if os.name == "nt" else "ffmpeg"
+    candidates = [base] if base else []
+    if not base or not os.path.isdir(base):
+        logger.info(
+            f"[执行器] 未检测到 ffmpeg：浏览器目录不存在: {base!r}。"
+            "如需录屏，请执行: python backend/scripts/download_ffmpeg.py "
+            "并运行 python backend/scripts/install_ffmpeg_from_zip.py 或 playwright install ffmpeg"
+        )
+        return False
+    try:
+        for name in os.listdir(base):
+            if name.startswith("ffmpeg-"):
+                path = os.path.join(base, name, exe_name)
+                if os.path.isfile(path):
+                    logger.info(f"[执行器] 检测到 ffmpeg: {path}")
+                    return True
+    except OSError:
+        pass
+    logger.info(
+        f"[执行器] 未检测到 ffmpeg，已检查目录: {candidates}。"
+        "如需录屏，请执行: python backend/scripts/download_ffmpeg.py "
+        "并运行 python backend/scripts.install_ffmpeg_from_zip.py 或 playwright install ffmpeg"
+    )
+    return False
 
 
 def _emit_ws_progress(execution_id: str, step_index: int, step_name: str, status: str, 
@@ -79,7 +109,11 @@ def run_testcase_steps(
         steps = []
     
     logger.info(f"[执行器] 用例信息: execution_id={execution_id}, testcase_name={testcase.name if testcase else 'Unknown'}, steps_count={len(steps)}, project_name={project.name if project else 'None'}")
-    logger.debug(f"[执行器] 项目配置: project_id={project.id if project else 'None'}, base_url={project.base_url if project else 'None'}")
+    # Project 模型当前没有 base_url 字段，这里仅输出已有的 url 信息，避免 AttributeError
+    logger.debug(
+        f"[执行器] 项目配置: project_id={project.id if project else 'None'}, "
+        f"url={getattr(project, 'url', None) if project else 'None'}"
+    )
     
     screenshot_store = get_screenshot_store()
     screenshots: list = []
@@ -127,52 +161,42 @@ def run_testcase_steps(
         logger.debug(f"[执行器] 设置中文环境: execution_id={execution_id}")
         setup_chinese_environment()
         
-        base_dir = current_app.config.get("SCREENSHOT_STORAGE_PATH", "static/executions")
+        rel_base = current_app.config.get("SCREENSHOT_STORAGE_PATH", "static/executions")
+        # 与 app.__init__ 中的 _screenshot_dir 保持一致：backend/static/executions
+        _backend_root = os.path.dirname(current_app.root_path)  # current_app.root_path == backend/app
+        base_dir = os.path.join(_backend_root, rel_base) if not os.path.isabs(rel_base) else rel_base
         video_dir = os.path.join(base_dir, str(execution_id))
         os.makedirs(video_dir, exist_ok=True)
         logger.debug(f"[执行器] 创建视频目录: execution_id={execution_id}, path={video_dir}")
         
-        record_video = True
-        try:
-            logger.debug(f"[执行器] 创建浏览器上下文(带视频录制): execution_id={execution_id}")
-            # 使用优化的浏览器上下文参数，解决中文乱码问题
-            context_args = get_browser_context_args()
+        # 仅当 Playwright 的 ffmpeg 已安装时才开启录屏，否则不传 record_video_dir，避免浏览器报错但视频文件不存在
+        record_video = _playwright_ffmpeg_available()
+        if not record_video:
+            logger.info(
+                f"[执行器] ffmpeg 未检测到，本次执行不录制视频。"
+                "如需录屏，请确保已按提示安装 ffmpeg。"
+            )
+        logger.debug(f"[执行器] 创建浏览器上下文(录屏={record_video}): execution_id={execution_id}")
+        # 使用优化的浏览器上下文参数，解决中文乱码问题
+        context_args = get_browser_context_args()
+        if record_video:
             context_args["record_video_dir"] = video_dir
-            context = browser.new_context(**context_args)
-            context.set_default_timeout(15000)
-            logger.info(f"[执行器] 浏览器上下文已创建: execution_id={execution_id}, timeout=15000ms")
-            
-            page = context.new_page()
-            # 设置页面编码
-            page.set_extra_http_headers({
-                "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-                "Accept-Charset": "utf-8"
-            })
-            logger.debug(f"[执行器] 页面已创建并设置中文编码: execution_id={execution_id}")
-        except Exception as e:
-            err_msg = str(e).lower()
-            if "ffmpeg" in err_msg or "executable" in err_msg or "doesn't exist" in err_msg:
-                logger.warning(f"[执行器] ffmpeg不可用，跳过视频录制: execution_id={execution_id}, error={str(e)[:100]}")
-                current_app.logger.warning("Video recording skipped (ffmpeg missing?). Run: python -m playwright install ffmpeg. Error: %s", e)
-                try:
-                    context.close()
-                except Exception:
-                    pass
-                record_video = False
-                logger.info(f"[执行器] 重新创建浏览器上下文(不录制视频): execution_id={execution_id}")
-                # 使用优化的浏览器上下文参数，解决中文乱码问题
-                context_args = get_browser_context_args()
-                context = browser.new_context(**context_args)
-                context.set_default_timeout(15000)
-                page = context.new_page()
-                # 设置页面编码
-                page.set_extra_http_headers({
-                    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-                    "Accept-Charset": "utf-8"
-                })
-            else:
-                logger.error(f"[执行器] 创建浏览器上下文失败: execution_id={execution_id}, error={e}", exc_info=True)
-                raise
+            # 提高录屏清晰度：使用配置的分辨率，并设置相同 viewport 避免缩放模糊
+            vw = current_app.config.get("PLAYWRIGHT_VIDEO_WIDTH", 1280)
+            vh = current_app.config.get("PLAYWRIGHT_VIDEO_HEIGHT", 720)
+            context_args["record_video_size"] = {"width": vw, "height": vh}
+            context_args["viewport"] = {"width": vw, "height": vh}
+        context = browser.new_context(**context_args)
+        context.set_default_timeout(15000)
+        logger.info(f"[执行器] 浏览器上下文已创建: execution_id={execution_id}, timeout=15000ms")
+        
+        page = context.new_page()
+        # 设置页面编码
+        page.set_extra_http_headers({
+            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            "Accept-Charset": "utf-8"
+        })
+        logger.debug(f"[执行器] 页面已创建并设置中文编码: execution_id={execution_id}")
         # 传统执行模式：每步执行结果即为断言结论——成功则继续，异常则立即终止
         is_ai_mode = getattr(record, "execution_mode", None) == "ai"
         logger.info(f"[执行器] 执行模式: execution_id={execution_id}, is_ai_mode={is_ai_mode}")
@@ -196,6 +220,17 @@ def run_testcase_steps(
                 
                 logger.debug(f"[执行器] 步骤详情: execution_id={execution_id}, step={step_seq}, action={action}, selector={selector[:50] if selector else 'None'}, value={value[:50] if value else 'None'}")
                 
+                # 若当前步是 wait_for_selector(sel)，且上一步是 click(sel)，说明点击后页面已跳转/元素已消失，跳过等待避免超时
+                skip_redundant_wait = False
+                if seq > 0 and action == "wait_for_selector" and selector:
+                    prev_norm = normalize_step(steps[seq - 1])
+                    if prev_norm.get("action") == "click" and (prev_norm.get("selector") or "").strip() == selector.strip():
+                        skip_redundant_wait = True
+                        logger.info(
+                            f"[执行器] 跳过冗余等待: execution_id={execution_id}, step={step_seq}, "
+                            "上一步已点击同一元素，页面可能已跳转"
+                        )
+                
                 # WebSocket: emit step started
                 _emit_ws_progress(
                     str(execution_id), step_seq, 
@@ -212,7 +247,9 @@ def run_testcase_steps(
                     timestamp=datetime.utcnow(),
                 )
                 try:
-                    if can_execute_by_rules(step_norm):
+                    if skip_redundant_wait:
+                        result = {"message": "跳过（上一步已点击该元素，页面已跳转）"}
+                    elif can_execute_by_rules(step_norm):
                         logger.debug(f"[执行器] 使用规则执行: execution_id={execution_id}, step={step_seq}, action={action}")
                         result = execute_by_rule(
                             step_norm,
@@ -394,11 +431,31 @@ def run_testcase_steps(
             logger.debug(f"[执行器] 浏览器上下文已关闭: execution_id={execution_id}")
             if video_obj:
                 try:
-                    src = video_obj.path()
-                    dest = os.path.join(video_dir, "recording.webm")
-                    shutil.move(str(src), dest)
-                    record.video_url = f"/static/executions/{execution_id}/recording.webm"
-                    logger.info(f"[执行器] 视频已保存: execution_id={execution_id}, url={record.video_url}")
+                    dest = os.path.abspath(os.path.join(video_dir, "recording.webm"))
+                    # Windows 上 save_as 有已知 bug，使用 path()+move；其他平台可尝试 save_as
+                    saved = False
+                    if os.name != "nt":
+                        try:
+                            video_obj.save_as(dest)
+                            saved = os.path.isfile(dest)
+                        except Exception as e:
+                            logger.debug(f"[执行器] save_as 失败，回退 path+move: {e}")
+                    if not saved:
+                        src = video_obj.path()
+                        max_wait = 15
+                        for _ in range(int(max_wait / 0.5)):
+                            if os.path.isfile(str(src)):
+                                shutil.move(str(src), dest)
+                                saved = True
+                                break
+                            time.sleep(0.5)
+                    if saved and os.path.isfile(dest):
+                        record.video_url = f"/static/executions/{execution_id}/recording.webm"
+                        logger.info(f"[执行器] 视频已保存: execution_id={execution_id}, url={record.video_url}")
+                    else:
+                        logger.warning(
+                            f"[执行器] 录屏文件不存在或超时: execution_id={execution_id}, dest={dest}"
+                        )
                 except Exception as e:
                     logger.warning(f"[执行器] 保存视频失败: execution_id={execution_id}, error={e}")
                     current_app.logger.warning("Save execution video failed: %s", e)

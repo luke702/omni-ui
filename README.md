@@ -137,6 +137,13 @@ docker compose up -d --build
 cd backend
 python -m venv venv && venv\\Scripts\\activate  # Windows
 pip install -r requirements.txt
+# Playwright 浏览器二选一：
+#   playwright install chromium   # 在线安装（仅首次或升级后）
+#   python scripts/install_chromium_from_zip.py [chromium-win64.zip]  # 使用项目内或指定 zip 离线安装
+# 执行录屏需要 ffmpeg（可选）。二选一：在线安装 / 下载到项目后离线安装
+#   playwright install ffmpeg   # 在线安装
+#   python scripts/download_ffmpeg.py   # 下载 ffmpeg-win64.zip 到 backend/tools，便于离线
+#   python scripts/install_ffmpeg_from_zip.py [ffmpeg-win64.zip]  # 使用项目内 zip 安装
 flask db upgrade
 python wsgi.py
 ```

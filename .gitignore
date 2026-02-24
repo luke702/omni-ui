@@ -106,3 +106,7 @@ local_settings.py
 
 # Large binaries (Gitee 100MB limit)
 chrome-win64.zip
+chromium-win64.zip
+
+# Playwright browsers (installed by scripts/install_chromium_from_zip.py)
+.playwright-browsers/
