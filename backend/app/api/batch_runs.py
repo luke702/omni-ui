@@ -9,6 +9,7 @@ from app.extensions import db
 from app.models import BatchRun, BatchRunItem, Project
 from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid
+from app.utils.time_utils import format_datetime_for_api
 
 logger = logging.getLogger(__name__)
 ns = Namespace("batch-runs", description="Batch execution records")
@@ -45,13 +46,13 @@ class BatchRunList(Resource):
             "project_name": r.project_name or "",
             "strategy": r.strategy or "stop",
             "execution_mode": r.execution_mode or "traditional",
-            "start_time": r.start_time.isoformat() if r.start_time else None,
-            "end_time": r.end_time.isoformat() if r.end_time else None,
+            "start_time": format_datetime_for_api(r.start_time),
+            "end_time": format_datetime_for_api(r.end_time),
             "total_count": r.total_count or 0,
             "passed_count": r.passed_count or 0,
             "failed_count": r.failed_count or 0,
             "status": r.status or "running",
-            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "created_at": format_datetime_for_api(r.created_at),
         } for r in rows])
 
     @jwt_required()
@@ -119,13 +120,13 @@ class BatchRunDetail(Resource):
             "project_name": batch.project_name or "",
             "strategy": batch.strategy or "stop",
             "execution_mode": batch.execution_mode or "traditional",
-            "start_time": batch.start_time.isoformat() if batch.start_time else None,
-            "end_time": batch.end_time.isoformat() if batch.end_time else None,
+            "start_time": format_datetime_for_api(batch.start_time),
+            "end_time": format_datetime_for_api(batch.end_time),
             "total_count": batch.total_count or 0,
             "passed_count": batch.passed_count or 0,
             "failed_count": batch.failed_count or 0,
             "status": batch.status or "running",
-            "created_at": batch.created_at.isoformat() if batch.created_at else None,
+            "created_at": format_datetime_for_api(batch.created_at),
             "items": [{
                 "id": str(it.id),
                 "testcase_id": str(it.testcase_id) if it.testcase_id else None,
@@ -133,8 +134,8 @@ class BatchRunDetail(Resource):
                 "execution_id": str(it.execution_id) if it.execution_id else None,
                 "status": it.status or "pending",
                 "error_message": it.error_message,
-                "start_time": it.start_time.isoformat() if it.start_time else None,
-                "end_time": it.end_time.isoformat() if it.end_time else None,
+                "start_time": format_datetime_for_api(it.start_time),
+                "end_time": format_datetime_for_api(it.end_time),
             } for it in items],
         })
 

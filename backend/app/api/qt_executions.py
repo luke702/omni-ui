@@ -8,6 +8,7 @@ from flask_jwt_extended import jwt_required, get_jwt
 from app.extensions import db
 from app.models import QtExecutionRecord, QtExecutionLog, QtTestCase, QtScreenshot
 from app.utils.response import api_success, api_error
+from app.utils.time_utils import format_datetime_for_api
 
 logger = logging.getLogger(__name__)
 ns = Namespace("qt-executions", description="Qt execution records")
@@ -72,10 +73,10 @@ class QtExecutionList(Resource):
             "status": r.status,
             "execution_mode": r.execution_mode or "traditional",
             "runner_id": r.runner_id,
-            "start_time": r.start_time.isoformat() if r.start_time else None,
-            "end_time": r.end_time.isoformat() if r.end_time else None,
+            "start_time": format_datetime_for_api(r.start_time),
+            "end_time": format_datetime_for_api(r.end_time),
             "error_message": r.error_message,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "created_at": format_datetime_for_api(r.created_at),
         } for (r, tc) in rows])
 
 
@@ -103,12 +104,12 @@ class QtExecutionDetail(Resource):
             "status": rec.status,
             "execution_mode": rec.execution_mode or "traditional",
             "runner_id": rec.runner_id,
-            "start_time": rec.start_time.isoformat() if rec.start_time else None,
-            "end_time": rec.end_time.isoformat() if rec.end_time else None,
+            "start_time": format_datetime_for_api(rec.start_time),
+            "end_time": format_datetime_for_api(rec.end_time),
             "error_message": rec.error_message,
             "video_url": rec.video_url,
             "screenshots": [{"seq": s.seq, "file_path": s.file_path} for s in screenshots],
-            "created_at": rec.created_at.isoformat() if rec.created_at else None,
+            "created_at": format_datetime_for_api(rec.created_at),
         })
 
 
@@ -128,6 +129,6 @@ class QtExecutionLogs(Resource):
                 "message": l.message,
                 "tool": l.tool,
                 "detail": l.detail,
-                "timestamp": l.timestamp.isoformat() if l.timestamp else None,
+                "timestamp": format_datetime_for_api(l.timestamp),
             } for l in logs]
         })

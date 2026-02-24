@@ -8,6 +8,7 @@ from app.extensions import db
 from app.models import TestCase, ExecutionRecord, Project, BatchRun
 from app.models import QtTestCase, QtExecutionRecord, QtProject, QtBatchRun
 from app.utils.response import api_success
+from app.utils.time_utils import format_datetime_for_api
 
 logger = logging.getLogger(__name__)
 ns = Namespace("statistics", description="Test statistics and analytics")
@@ -161,8 +162,8 @@ class StatisticsResource(Resource):
                 "testcase_id": str(e.testcase_id) if e.testcase_id else None,
                 "status": e.status,
                 "execution_mode": e.execution_mode,
-                "start_time": e.start_time.isoformat() if e.start_time else None,
-                "end_time": e.end_time.isoformat() if e.end_time else None,
+                "start_time": format_datetime_for_api(e.start_time),
+                "end_time": format_datetime_for_api(e.end_time),
                 "error_message": e.error_message,
                 "type": "web"
             }
@@ -180,8 +181,8 @@ class StatisticsResource(Resource):
                 "testcase_id": str(e.qt_testcase_id) if e.qt_testcase_id else None,
                 "status": e.status,
                 "execution_mode": e.execution_mode,
-                "start_time": e.start_time.isoformat() if e.start_time else None,
-                "end_time": e.end_time.isoformat() if e.end_time else None,
+                "start_time": format_datetime_for_api(e.start_time),
+                "end_time": format_datetime_for_api(e.end_time),
                 "error_message": e.error_message,
                 "type": "qt"
             }

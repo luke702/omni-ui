@@ -45,6 +45,9 @@ class Config:
 
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
+    # 接口返回时间使用的时区（如 Asia/Shanghai），与系统/业务一致，避免页面时间少 8 小时
+    APP_TIMEZONE = os.getenv("TZ") or os.getenv("APP_TIMEZONE", "Asia/Shanghai")
+
 
 class DevelopmentConfig(Config):
     """Development configuration."""

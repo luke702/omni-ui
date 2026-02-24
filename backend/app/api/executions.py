@@ -8,6 +8,7 @@ from app.extensions import db
 from app.models import ExecutionRecord, ExecutionLog, TestCase
 from app.utils.response import api_success, api_error
 from app.utils.validators import is_valid_uuid
+from app.utils.time_utils import format_datetime_for_api
 from app.services.executor.runner import start_execution
 
 logger = logging.getLogger(__name__)
@@ -60,10 +61,10 @@ class ExecutionList(Resource):
             "testcase_name": (tc.name if tc else None),
             "status": r.status,
             "execution_mode": getattr(r, "execution_mode", None) or "traditional",
-            "start_time": r.start_time.isoformat() if r.start_time else None,
-            "end_time": r.end_time.isoformat() if r.end_time else None,
+            "start_time": format_datetime_for_api(r.start_time),
+            "end_time": format_datetime_for_api(r.end_time),
             "error_message": r.error_message,
-            "created_at": r.created_at.isoformat() if r.created_at else None,
+            "created_at": format_datetime_for_api(r.created_at),
         } for (r, tc) in rows])
 
     @jwt_required()
@@ -110,12 +111,12 @@ class ExecutionDetail(Resource):
             "testcase_name": tc.name if tc else None,
             "status": rec.status,
             "execution_mode": getattr(rec, "execution_mode", None) or "traditional",
-            "start_time": rec.start_time.isoformat() if rec.start_time else None,
-            "end_time": rec.end_time.isoformat() if rec.end_time else None,
+            "start_time": format_datetime_for_api(rec.start_time),
+            "end_time": format_datetime_for_api(rec.end_time),
             "screenshots": rec.screenshots or [],
             "video_url": rec.video_url,
             "error_message": rec.error_message,
-            "created_at": rec.created_at.isoformat() if rec.created_at else None,
+            "created_at": format_datetime_for_api(rec.created_at),
         })
 
 
@@ -135,7 +136,7 @@ class ExecutionLogs(Resource):
             "items": [{
                 "id": log.id,
                 "seq": log.seq,
-                "timestamp": log.timestamp.isoformat() if log.timestamp else None,
+                "timestamp": format_datetime_for_api(log.timestamp),
                 "level": log.level,
                 "message": log.message,
                 "tool": log.tool,
